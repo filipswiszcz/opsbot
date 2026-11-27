@@ -173,6 +173,8 @@ void device::tick(void) noexcept {
             break;
         }
 
+        this->arena.reset();
+
         std::this_thread::sleep_for(std::chrono::milliseconds(200));
     }
 }
