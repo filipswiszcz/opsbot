@@ -57,7 +57,7 @@ public:
             return {allocator_status::INVALID_ARGUMENT, nullptr};
         }
 
-        allocator_result<T> result = this->allocate_region((static_cast<u32>(sizeof(T)) * count), static_cast<u32>(alignof(T)));
+        allocator_result<void> result = this->allocate_region((static_cast<u32>(sizeof(T)) * count), static_cast<u32>(alignof(T)));
         if (result.status != allocator_status::SUCCESS) {
             return {result.status, nullptr};
         }

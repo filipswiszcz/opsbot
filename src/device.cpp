@@ -391,7 +391,14 @@ device_status device::_load_channels(void) noexcept {
     std::snprintf(url, sizeof(url), "%s/guilds/%s/channels", DISCORD_API_URL, guild);
     std::snprintf(headers, sizeof(headers), "Authorization: Bot %s\r\nContent-Type: application/json\r\n", this->token);
 
-    char response[65536] = {0};
+    // char response[65536] = {0};
+    allocator_result<char> response_result = this->arena.allocate<char>(65536U);
+    if (response_result.status != allocator_status::SUCCESS) {
+        this->_console_print("HOR_ERR: Allocator out-of-memory during channel sync.");
+        return device_status::OUT_OF_MEMORY;
+    }
+    char *response = response_result.ptr;
+    response[0] = '\0';
 
     requester_status req_get_channels_status = this->requester.get(url, headers, response, sizeof(response));
     if (req_get_channels_status != requester_status::SUCCESS) {
