@@ -15,6 +15,7 @@ enum class device_status : u8 {
     READ_ERROR,
     WRITE_ERROR,
     NETWORK_ERROR,
+    OUT_OF_MEMORY,
     MISSING_TOKEN,
     MISSING_PASS,
     MISSING_GUILD
@@ -45,6 +46,8 @@ public:
     void tick(void) noexcept;
     void terminate(void) noexcept;
 private:
+    static constexpr u32 DEVICE_SCRATCH_CAPACITY = 131072U;
+
     dispatcher dispatcher;
     gateway gateway;
     messenger messenger;
@@ -71,6 +74,10 @@ private:
         u8 is_active[PERFORCE_MAX_DEPOTS];
         u32 counter;
     } depots;
+
+    static_assert(((65536U + sizeof(channels) + 128U) <= DEVICE_SCRATCH_CAPACITY), "Device scratch capacity is too small for channel sync.");
+
+    linear_allocator<DEVICE_SCRATCH_CAPACITY> arena;
 
     char token[128];
 
