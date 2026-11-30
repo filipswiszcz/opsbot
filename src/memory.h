@@ -84,6 +84,22 @@ private:
     u32 head{0};
 };
 
+template<u32 CAPACITY>
+class linear_scope final {
+public: // save has nodiscard, so it is a shitty implementation mate
+    explicit linear_scope(linear_allocator<CAPACITY> allocator) noexcept : allocator(allocator), marker(allocator.save()) {}
+    ~linear_allocator() noexcept {
+        this->allocator.restore(this->marker);
+    }
+    linear_scope(const linear_scope&) = delete;
+    linear_scope &operator=(const linear_scope&) = delete;
+    linear_scope(linear_scope&&) = delete;
+    linear_scope &operator=(linear_scope&&) = delete;
+private:
+    linear_allocator<CAPACITY> allocator;
+    u32 marker;
+};
+
 template<typename T, u32 CAPACITY>
 class lf_pool_allocator final {
     static_assert(CAPACITY > 0U, "Pool capacity must be greater than zero.");

@@ -476,7 +476,7 @@ device_status device::_load_channels(void) noexcept {
     }
     
     std::memcpy(&this->channels, &channels_copy, sizeof(this->channels));
-    // std::cout << "HOR: " << this->channels.counter << " channels found." << std::endl;
+    
     char message[256];
     std::snprintf(message, sizeof(message), "HOR: %u channels found.", this->channels.counter);
     this->_console_print(message);
