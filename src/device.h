@@ -77,7 +77,7 @@ private:
 
     static_assert(((65536U + sizeof(channels) + 128U) <= DEVICE_SCRATCH_CAPACITY), "Device scratch capacity is too small for channel sync.");
 
-    linear_allocator<DEVICE_SCRATCH_CAPACITY> arena;
+    linear_allocator<DEVICE_SCRATCH_CAPACITY> allocator;
 
     char token[128];
 

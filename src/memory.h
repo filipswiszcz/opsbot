@@ -88,7 +88,7 @@ template<u32 CAPACITY>
 class linear_scope final {
 public: // save has nodiscard, so it is a shitty implementation mate
     explicit linear_scope(linear_allocator<CAPACITY> allocator) noexcept : allocator(allocator), marker(allocator.save()) {}
-    ~linear_allocator() noexcept {
+    ~linear_scope() noexcept {
         this->allocator.restore(this->marker);
     }
     linear_scope(const linear_scope&) = delete;

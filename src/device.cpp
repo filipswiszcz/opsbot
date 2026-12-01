@@ -173,7 +173,7 @@ void device::tick(void) noexcept {
             break;
         }
 
-        this->arena.reset();
+        this->allocator.reset();
 
         std::this_thread::sleep_for(std::chrono::milliseconds(200));
     }
@@ -387,12 +387,14 @@ device_status device::_load_channels(void) noexcept {
         return device_status::MISSING_GUILD;
     }
 
+    // linear_scope scope(this->allocator);
+
     char url[256], headers[256];
     std::snprintf(url, sizeof(url), "%s/guilds/%s/channels", DISCORD_API_URL, guild);
     std::snprintf(headers, sizeof(headers), "Authorization: Bot %s\r\nContent-Type: application/json\r\n", this->token);
 
     // char response[65536] = {0};
-    allocator_result<char> response_result = this->arena.allocate<char>(65536U);
+    allocator_result<char> response_result = this->allocator.allocate<char>(65536U);
     if (response_result.status != allocator_status::SUCCESS) {
         this->_console_print("HOR_ERR: Allocator out-of-memory during channel sync.");
         return device_status::OUT_OF_MEMORY;
@@ -663,7 +665,28 @@ device_status device::_check_p4_commits(const u32 depot_id) noexcept {
         return device_status::READ_ERROR;
     }
 
-    char content[1024] = {0}, line[256];
+    // linear_scope(this->allocator);
+    
+    constexpr u32 CONTENT_SIZE = 1024U;
+    constexpr u32 MESSAGE_SIZE = 1536U;
+
+    allocator_result<char> content_alloc_result = this->allocator.allocate<char>(CONTENT_SIZE);
+    allocator_result<char> message_alloc_result = this->allocator.allocate<char>(MESSAGE_SIZE);
+    if (content_alloc_result.status != allocator_status::SUCCESS || message_alloc_result.status != allocator_status::SUCCESS) {
+#ifdef _WIN32
+        _pclose(cmd_p4_desc_pipe);
+#else
+        pclose(cmd_p4_desc_pipe);
+#endif
+        return device_status::OUT_OF_MEMORY;
+    }
+
+    char *content = content_alloc_result.ptr;
+    char *message = message_alloc_result.ptr;
+    content[0] = '\0';
+    message[0] = '\0';
+
+    char line[256];
     u32 position = 0;
     while (std::fgets(line, sizeof(line), cmd_p4_desc_pipe) != nullptr) {
         size_t line_len = std::strlen(line);
@@ -682,9 +705,9 @@ device_status device::_check_p4_commits(const u32 depot_id) noexcept {
         }
 
         if (*line_start != '-') {
-            position += std::snprintf(content + position, sizeof(content) - position, "- %s\\n", line_start);
+            position += std::snprintf(content + position, CONTENT_SIZE - position, "- %s\\n", line_start);
         } else {
-            position += std::snprintf(content + position, sizeof(content) - position, "%s\\n", line_start);
+            position += std::snprintf(content + position, CONTENT_SIZE - position, "%s\\n", line_start);
         }
     }
 
@@ -695,9 +718,7 @@ device_status device::_check_p4_commits(const u32 depot_id) noexcept {
 #endif
 
     const i32 next_changelog_id = this->depots.changelog_ids[depot_id] + 1;
-
-    char message[1536];
-    std::snprintf(message, sizeof(message), "CHANGELOG #%d\\n%s", next_changelog_id, content);
+    std::snprintf(message, MESSAGE_SIZE, "CHANGELOG #%d\\n%s", next_changelog_id, content);
 
     u64 channel_id = this->_get_channel_id(channel_name);
     if (channel_id != 0) {
