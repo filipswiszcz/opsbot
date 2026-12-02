@@ -87,7 +87,7 @@ private:
 template<u32 CAPACITY>
 class linear_scope final {
 public: // save has nodiscard, so it is a shitty implementation mate
-    explicit linear_scope(linear_allocator<CAPACITY> allocator) noexcept : allocator(allocator), marker(allocator.save()) {}
+    explicit linear_scope(linear_allocator<CAPACITY> &allocator) noexcept : allocator(allocator), marker(allocator.save()) {}
     ~linear_scope() noexcept {
         this->allocator.restore(this->marker);
     }
@@ -96,7 +96,7 @@ public: // save has nodiscard, so it is a shitty implementation mate
     linear_scope(linear_scope&&) = delete;
     linear_scope &operator=(linear_scope&&) = delete;
 private:
-    linear_allocator<CAPACITY> allocator;
+    linear_allocator<CAPACITY> &allocator;
     u32 marker;
 };
 

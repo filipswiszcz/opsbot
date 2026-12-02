@@ -387,14 +387,16 @@ device_status device::_load_channels(void) noexcept {
         return device_status::MISSING_GUILD;
     }
 
-    // linear_scope scope(this->allocator);
+    linear_scope scope(this->allocator);
 
     char url[256], headers[256];
     std::snprintf(url, sizeof(url), "%s/guilds/%s/channels", DISCORD_API_URL, guild);
     std::snprintf(headers, sizeof(headers), "Authorization: Bot %s\r\nContent-Type: application/json\r\n", this->token);
 
+    constexpr u32 RESPONSE_SIZE = 65536U;
+
     // char response[65536] = {0};
-    allocator_result<char> response_result = this->allocator.allocate<char>(65536U);
+    allocator_result<char> response_result = this->allocator.allocate<char>(RESPONSE_SIZE);
     if (response_result.status != allocator_status::SUCCESS) {
         this->_console_print("HOR_ERR: Allocator out-of-memory during channel sync.");
         return device_status::OUT_OF_MEMORY;
@@ -402,7 +404,7 @@ device_status device::_load_channels(void) noexcept {
     char *response = response_result.ptr;
     response[0] = '\0';
 
-    requester_status req_get_channels_status = this->requester.get(url, headers, response, sizeof(response));
+    requester_status req_get_channels_status = this->requester.get(url, headers, response, RESPONSE_SIZE);
     if (req_get_channels_status != requester_status::SUCCESS) {
         // std::cout << "HOR_ERR: HTTP request failed to fetch channels." << std::endl;
         this->_console_print("HOR_ERR: HTTP request failed to fetch channels.");
@@ -665,7 +667,7 @@ device_status device::_check_p4_commits(const u32 depot_id) noexcept {
         return device_status::READ_ERROR;
     }
 
-    // linear_scope(this->allocator);
+    linear_scope scope(this->allocator);
     
     constexpr u32 CONTENT_SIZE = 1024U;
     constexpr u32 MESSAGE_SIZE = 1536U;
