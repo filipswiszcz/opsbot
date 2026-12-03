@@ -192,7 +192,7 @@ const device::cmd_handler device::cmd_dispatch_table[static_cast<u8>(command_opc
     nullptr,
     &device::_exec_print_status,
     &device::_exec_print_channels,
-    nullptr,
+    &device::_exec_reload_config,
     &device::_exec_restore_depots,
     &device::_exec_exit
 };
@@ -234,6 +234,10 @@ void device::_exec_print_channels(const command &command) noexcept {
         }
     }
     std::cout << "\ndevice >> " << std::flush;
+}
+
+void device::_exec_reload_config(const command &command) noexcept {
+    (void) command;
 }
 
 void device::_exec_restore_depots(const command &command) noexcept {
@@ -296,6 +300,8 @@ void device::_console_tick(void) noexcept {
                         command.opcode = command_opcode::PRINT_STATUS;
                     } else if (std::strcmp(input, "channels") == 0) {
                         command.opcode = command_opcode::PRINT_CHANNELS;
+                    } else if (std::strcmp(input, "reload") == 0) {
+                        command.opcode = command_opcode::RELOAD_CONFIG;
                     } else if (std::strcmp(input, "restore") == 0) {
                         command.opcode = command_opcode::RESTORE_DEPOTS;
                     } else if (std::strcmp(input, "exit") == 0) {

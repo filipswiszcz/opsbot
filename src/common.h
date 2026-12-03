@@ -52,4 +52,4 @@ static const char *find_json_object_end(const char *pos) noexcept {
     return nullptr;
 }
 
-#endif //!HOR_COMMON_H
+#endif // !HOR_COMMON_H

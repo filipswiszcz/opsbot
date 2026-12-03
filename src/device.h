@@ -103,6 +103,7 @@ private:
 
     void _exec_print_status(const command &command) noexcept;
     void _exec_print_channels(const command &command) noexcept;
+    void _exec_reload_config(const command &command) noexcept;
     void _exec_restore_depots(const command &command) noexcept;
     void _exec_exit(const command &command) noexcept;
 
