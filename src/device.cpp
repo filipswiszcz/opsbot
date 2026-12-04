@@ -326,10 +326,10 @@ void device::_console_tick(void) noexcept {
     }
 }
 
-device_status device::_load_state(const u8 create_if_missing) noexcept {
+device_status device::_load_state() noexcept {
     FILE *file = std::fopen(DEVICE_STATE_FILE, "r");
     if (file == nullptr) {
-        if (create_if_missing != 0U && errno == ENOENT) {
+        if (errno == ENOENT) {
             this->depots.counter = 0U;
             return this->_save_state();
         }
@@ -345,10 +345,10 @@ device_status device::_load_state(const u8 create_if_missing) noexcept {
         while (*cursor == ' ' || *cursor == '\t') {
             cursor++;
         }
+
         if (*cursor == '\0' || *cursor == '\n' || *cursor == '\r' || *cursor == '#') {
             continue;
         }
-
         if (depots_copy.counter >= PERFORCE_MAX_DEPOTS) {
             this->_console_print("HOR_WARN: PERFORCE_MAX_DEPOTS limit reached; remaining entries ignored.");
             break;
@@ -382,12 +382,13 @@ device_status device::_load_state(const u8 create_if_missing) noexcept {
         std::snprintf(warn, sizeof(warn), "HOR_WARN: Skipped %u malformed line(s) in %s.", malformed_lines, DEVICE_STATE_FILE);
         this->_console_print(warn);
 
-        if (depots_copy.counter == 0U && create_if_missing == 0U) {
+        if (depots_copy.counter == 0U) {
             return device_status::READ_ERROR;
         }
     }
 
     std::memcpy(&this->depots, &depots_copy, sizeof(this->depots));
+
     return device_status::SUCCESS;
 }
 
