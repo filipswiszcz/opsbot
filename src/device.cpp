@@ -326,20 +326,31 @@ void device::_console_tick(void) noexcept {
     }
 }
 
-device_status device::_load_state(void) noexcept {
-    this->depots.counter = 0;
+device_status device::_load_state(const u8 create_if_missing) noexcept {
     FILE *file = std::fopen(DEVICE_STATE_FILE, "r");
     if (file == nullptr) {
-        if (errno != ENOENT) {
-            return device_status::READ_ERROR;
+        if (create_if_missing != 0U && errno == ENOENT) {
+            this->depots.counter = 0U;
+            return this->_save_state();
         }
-        // this->last_p4_commit_id = 0;
-        return this->_save_state();
+        return device_status::READ_ERROR;
     }
 
-    char line[256];
-    while (fgets(line, sizeof(line), file) != nullptr) {
-        if (this->depots.counter >= PERFORCE_MAX_DEPOTS) {
+    decltype(this->depots) depots_copy{};
+    u32 malformed_lines = 0U;
+
+    char line[320];
+    while (std::fgets(line, sizeof(line), file) != nullptr) {
+        char *cursor = line;
+        while (*cursor == ' ' || *cursor == '\t') {
+            cursor++;
+        }
+        if (*cursor == '\0' || *cursor == '\n' || *cursor == '\r' || *cursor == '#') {
+            continue;
+        }
+
+        if (depots_copy.counter >= PERFORCE_MAX_DEPOTS) {
+            this->_console_print("HOR_WARN: PERFORCE_MAX_DEPOTS limit reached; remaining entries ignored.");
             break;
         }
 
@@ -348,19 +359,35 @@ device_status device::_load_state(void) noexcept {
         i32 commit_id = 0;
         i32 changelog_id = 0;
 
-        if (std::sscanf(line, "depot=%127[^,],%100[^,],%d,%d", path, channel, &commit_id, &changelog_id) == 4) {
-            std::strncpy(this->depots.paths[this->depots.counter], path, sizeof(this->depots.paths[0]) - 1);
-            this->depots.paths[this->depots.counter][sizeof(this->depots.paths[0]) - 1] = '\0';
-            std::strncpy(this->depots.channels[this->depots.counter], channel, sizeof(this->depots.channels[0]) - 1);
-            this->depots.channels[this->depots.counter][sizeof(this->depots.channels[0]) - 1] = '\0';
-            this->depots.commit_ids[this->depots.counter] = commit_id;
-            this->depots.changelog_ids[this->depots.counter] = changelog_id;
-            this->depots.is_active[this->depots.counter] = 1;
-            this->depots.counter++;
+        const i32 parsed = std::sscanf(cursor, "depot=%127[^,],%100[^,],%d,%d", path, channel, &commit_id, &changelog_id);
+        if (parsed == 3 || parsed == 4) {
+            const u32 idx = depots_copy.counter;
+            std::strncpy(depots_copy.paths[idx], path, sizeof(depots_copy.paths[0]) - 1U);
+            depots_copy.paths[idx][sizeof(depots_copy.paths[0]) - 1U] = '\0';
+            std::strncpy(depots_copy.channels[idx], channel, sizeof(depots_copy.channels[0]) - 1U);
+            depots_copy.channels[idx][sizeof(depots_copy.channels[0]) - 1U] = '\0';
+            depots_copy.commit_ids[idx] = commit_id;
+            depots_copy.changelog_ids[idx] = (parsed == 4) ? changelog_id : 0;
+            depots_copy.is_active[idx] = 1U;
+            depots_copy.counter++;
+        } else {
+            malformed_lines++;
         }
     }
 
     (void) std::fclose(file);
+
+    if (malformed_lines > 0U) {
+        char warn[128];
+        std::snprintf(warn, sizeof(warn), "HOR_WARN: Skipped %u malformed line(s) in %s.", malformed_lines, DEVICE_STATE_FILE);
+        this->_console_print(warn);
+
+        if (depots_copy.counter == 0U && create_if_missing == 0U) {
+            return device_status::READ_ERROR;
+        }
+    }
+
+    std::memcpy(&this->depots, &depots_copy, sizeof(this->depots));
     return device_status::SUCCESS;
 }
 
