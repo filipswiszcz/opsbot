@@ -36,7 +36,6 @@ struct command {
     u32 data;
 };
 
-// use allocator for all allocations (poetic)
 // make device/messenger configurable/restartable (+console)
 // change sizes of eg token[128], channel_name[101]
 
@@ -46,7 +45,7 @@ public:
     void tick(void) noexcept;
     void terminate(void) noexcept;
 private:
-    static constexpr u32 DEVICE_SCRATCH_CAPACITY = 131072U;
+    static constexpr u32 DEVICE_ALLOCATOR_CAPACITY = 131072U;
 
     dispatcher dispatcher;
     gateway gateway;
@@ -75,9 +74,9 @@ private:
         u32 counter;
     } depots;
 
-    static_assert(((65536U + sizeof(channels) + 128U) <= DEVICE_SCRATCH_CAPACITY), "Device scratch capacity is too small for channel sync.");
-
-    linear_allocator<DEVICE_SCRATCH_CAPACITY> allocator;
+    static_assert(((65536U + sizeof(channels) + 128U) <= DEVICE_ALLOCATOR_CAPACITY), "Device scratch capacity is too small for channel sync.");
+    
+    linear_allocator<DEVICE_ALLOCATOR_CAPACITY> allocator;
 
     char token[128];
 
@@ -114,7 +113,7 @@ private:
     [[nodiscard]] device_status _load_state(void) noexcept;
     [[nodiscard]] device_status _save_state(void) noexcept;
 
-    [[nodiscard]] device_status _restore_gateway_conn(void) noexcept;
+    [[nodiscard]] device_status _restore_gateway_connection(void) noexcept;
     [[nodiscard]] device_status _restart_messenger(void) noexcept;
     
     [[nodiscard]] device_status _load_channels(void) noexcept;
