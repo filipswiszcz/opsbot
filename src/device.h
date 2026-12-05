@@ -36,7 +36,6 @@ struct command {
     u32 data;
 };
 
-// use allocator for all allocations (poetic)
 // make device/messenger configurable/restartable (+console)
 // change sizes of eg token[128], channel_name[101]
 
@@ -46,7 +45,7 @@ public:
     void tick(void) noexcept;
     void terminate(void) noexcept;
 private:
-    static constexpr u32 DEVICE_SCRATCH_CAPACITY = 131072U;
+    static constexpr u32 DEVICE_ALLOCATOR_CAPACITY = 131072U;
 
     dispatcher dispatcher;
     gateway gateway;
@@ -75,9 +74,9 @@ private:
         u32 counter;
     } depots;
 
-    static_assert(((65536U + sizeof(channels) + 128U) <= DEVICE_SCRATCH_CAPACITY), "Device scratch capacity is too small for channel sync.");
-
-    linear_allocator<DEVICE_SCRATCH_CAPACITY> arena;
+    static_assert(((65536U + sizeof(channels) + 128U) <= DEVICE_ALLOCATOR_CAPACITY), "Device scratch capacity is too small for channel sync.");
+    
+    linear_allocator<DEVICE_ALLOCATOR_CAPACITY> allocator;
 
     char token[128];
 
@@ -93,7 +92,6 @@ private:
     std::chrono::steady_clock::time_point last_p4_login;
     std::chrono::steady_clock::time_point last_p4_commits_check;
     std::chrono::steady_clock::time_point last_depots_restore;
-    // i32 last_p4_commit_id;
 
     typedef void (device::*cmd_handler) (const command&) noexcept;
 
@@ -103,6 +101,7 @@ private:
 
     void _exec_print_status(const command &command) noexcept;
     void _exec_print_channels(const command &command) noexcept;
+    void _exec_reload_config(const command &command) noexcept;
     void _exec_restore_depots(const command &command) noexcept;
     void _exec_exit(const command &command) noexcept;
 
@@ -113,7 +112,7 @@ private:
     [[nodiscard]] device_status _load_state(void) noexcept;
     [[nodiscard]] device_status _save_state(void) noexcept;
 
-    [[nodiscard]] device_status _restore_gateway_conn(void) noexcept;
+    [[nodiscard]] device_status _restore_gateway_connection(void) noexcept;
     [[nodiscard]] device_status _restart_messenger(void) noexcept;
     
     [[nodiscard]] device_status _load_channels(void) noexcept;

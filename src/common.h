@@ -2,6 +2,7 @@
 #define HOR_COMMON_H
 
 #include <cstdint>
+#include <cstddef>
 
 #define DISCORD_API_URL "https://discord.com/api/v10/"
 #define DISCORD_MAX_CHANNELS 64
@@ -52,4 +53,4 @@ static const char *find_json_object_end(const char *pos) noexcept {
     return nullptr;
 }
 
-#endif //!HOR_COMMON_H
+#endif // !HOR_COMMON_H

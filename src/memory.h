@@ -25,7 +25,7 @@ public:
     linear_allocator(linear_allocator&&) = delete;
     linear_allocator &operator=(linear_allocator&&) = delete;
 
-    [[nodiscard]] allocator_result<void> allocate_region(const u32 size, const u32 alignment = alignof(std::max_align_t)) noexcept {
+    [[nodiscard]] allocator_result<void> allocate(const u32 size, const u32 alignment = alignof(std::max_align_t)) noexcept {
         if (size == 0U || alignment == 0U || alignment > 64U || (alignment & (alignment - 1U)) != 0U) {
             return {allocator_status::INVALID_ARGUMENT, nullptr};
         }
@@ -57,7 +57,7 @@ public:
             return {allocator_status::INVALID_ARGUMENT, nullptr};
         }
 
-        allocator_result<void> result = this->allocate_region((static_cast<u32>(sizeof(T)) * count), static_cast<u32>(alignof(T)));
+        allocator_result<void> result = this->allocate((static_cast<u32>(sizeof(T)) * count), static_cast<u32>(alignof(T)));
         if (result.status != allocator_status::SUCCESS) {
             return {result.status, nullptr};
         }
@@ -87,8 +87,8 @@ private:
 template<u32 CAPACITY>
 class linear_scope final {
 public: // save has nodiscard, so it is a shitty implementation mate
-    explicit linear_scope(linear_allocator<CAPACITY> allocator) noexcept : allocator(allocator), marker(allocator.save()) {}
-    ~linear_allocator() noexcept {
+    explicit linear_scope(linear_allocator<CAPACITY> &allocator) noexcept : allocator(allocator), marker(allocator.save()) {}
+    ~linear_scope() noexcept {
         this->allocator.restore(this->marker);
     }
     linear_scope(const linear_scope&) = delete;
@@ -96,7 +96,7 @@ public: // save has nodiscard, so it is a shitty implementation mate
     linear_scope(linear_scope&&) = delete;
     linear_scope &operator=(linear_scope&&) = delete;
 private:
-    linear_allocator<CAPACITY> allocator;
+    linear_allocator<CAPACITY> &allocator;
     u32 marker;
 };
 

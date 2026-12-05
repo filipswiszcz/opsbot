@@ -14,13 +14,20 @@
 
 #include "device.h"
 
+#define GATEWAY_PING_INTERVAL 1 // seconds
+#define GATEWAY_RECONNECT_INTERVAL 10 // seconds
+#define CHANNEL_SYNC_INTERVAL 4 // hours
+#define PERFORCE_KEEP_ALIVE_INTERVAL 360 // minutes
+#define PERFORCE_LOGIN_INTERVAL 2 // minutes
+#define PERFORCE_CHECK_COMMITS_INTERVAL 2 // minutes
+#define PERFORCE_RESTORE_DEPOTS_INTERVAL 8 // minutes
+
 constexpr const char *DEVICE_STATE_FILE = "device.dat";
 
 device_status device::initialize(void) noexcept {
     const char *token = std::getenv("TOKEN");
     if (token == nullptr || std::strlen(token) == 0) {
-        // std::cout << "HOR_ERR: Missing token." << std::endl;
-        this->_console_print("HOR_ERR: Missing token.");
+        this->_console_print("ERR: Missing token.");
         return device_status::INIT_ERROR;
     }
 
@@ -34,19 +41,16 @@ device_status device::initialize(void) noexcept {
 
     dispatcher_status disp_init_status = this->dispatcher.initialize();
     if (disp_init_status != dispatcher_status::SUCCESS) {
-        // std::cout << "HOR_ERR: Dispatcher not initialized." << std::endl;
-        this->_console_print("HOR_ERR: Dispatcher not initialized.");
+        this->_console_print("ERR: Dispatcher not initialized.");
         return device_status::INIT_ERROR;
     }
 
     gateway_status gate_init_status = this->gateway.initialize(token);
     if (gate_init_status == gateway_status::SUCCESS) {
         this->is_gw_online = 1;
-        // std::cout << "HOR: Gateway online." << std::endl;
-        this->_console_print("HOR: Gateway online.");
+        this->_console_print("INFO: Gateway online.");
     } else {
-        // std::cout << "HOR_WARN: Gateway offline." << std::endl;
-        this->_console_print("HOR_ERR: Gateway offline.");
+        this->_console_print("ERR: Gateway offline.");
     }
 
     this->last_gateway_ping = std::chrono::steady_clock::now(); 
@@ -54,23 +58,18 @@ device_status device::initialize(void) noexcept {
     messenger_status mess_init_status = this->messenger.initialize(&this->dispatcher, &this->requester, token);
     if (mess_init_status == messenger_status::SUCCESS) {
         this->is_mess_online = 1;
-        // std::cout << "HOR: Messenger online." << std::endl;
-        this->_console_print("HOR: Messenger online.");
+        this->_console_print("INFO: Messenger online.");
     } else {
-        // std::cout << "HOR_WARN: Messenger offline." << std::endl;
-        this->_console_print("HOR_WARN: Messenger offline.");
+        this->_console_print("WARN: Messenger offline.");
     }
 
     device_status dev_load_status = this->_load_state();
     if (dev_load_status != device_status::SUCCESS) {
-        // this->last_p4_commit_id = 0;
-        // std::cout << "HOR_WARN: Could not access or create state file. Defaulting commit ID to 0." << std::endl;
-        this->_console_print("HOR_WARN: Could not access or create state file. Defaulting commit ID to 0.");
+        this->_console_print("WARN: Could not access or create state file. Defaulting commit ID to 0.");
     }
 
     device_status dev_chan_status = this->_load_channels();
     if (dev_chan_status != device_status::SUCCESS) {
-        // std::cout << "HOT_WARN: Channels sync failed." << std::endl;
         this->_console_print("HOT_WARN: Channels sync failed.");
     }
 
@@ -80,8 +79,7 @@ device_status device::initialize(void) noexcept {
     if (dev_p4_login == device_status::SUCCESS) {
         this->is_p4_authed = 1;
     } else {
-        // std::cout << "HOT_WARN: P4 auth failed." << std::endl;
-        this->_console_print("HOT_WARN: P4 auth failed.");
+        this->_console_print("WARN: P4 auth failed.");
     }
 
     this->last_p4_login = std::chrono::steady_clock::now();
@@ -99,61 +97,54 @@ void device::tick(void) noexcept {
 
         auto gw_ping_elapsed = std::chrono::duration_cast<std::chrono::seconds>(clock_now - this->last_gateway_ping).count();
         if (this->is_gw_online) {
-            if (gw_ping_elapsed >= 1) {
+            if (gw_ping_elapsed >= GATEWAY_PING_INTERVAL) {
                 gateway_status gw_ping_status = this->gateway.ping();
                 if (gw_ping_status != gateway_status::SUCCESS) {
                     this->is_gw_online = 0;
-                    // std::cout << "HOR_WARN: Gateway connection dropped." << std::endl;
-                    this->_console_print("HOR_WARN: Gateway connection dropped.");
+                    this->_console_print("WARN: Gateway connection dropped.");
                 }
                 this->last_gateway_ping = clock_now;
             }
-        } else {
-            if (gw_ping_elapsed >= 10) {
-                this->_restore_gateway_conn();
-                this->last_gateway_ping = clock_now;
-            }
+        } else if (gw_ping_elapsed >= GATEWAY_RECONNECT_INTERVAL) {
+            this->_restore_gateway_connection();
+            this->last_gateway_ping = clock_now;
         }
 
-        auto dc_chan_sync_elapsed = std::chrono::duration_cast<std::chrono::hours>(clock_now - this->last_channels_sync).count();
-        if (dc_chan_sync_elapsed >= 6) {
-            device_status dc_chan_sync_status = this->_load_channels();
-            if (dc_chan_sync_status != device_status::SUCCESS) {
-                // std::cout << "HOT_WARN: Channels sync failed." << std::endl;
-                this->_console_print("HOT_WARN: Channels sync failed.");
+        auto chann_sync_elapsed = std::chrono::duration_cast<std::chrono::hours>(clock_now - this->last_channels_sync).count();
+        if (chann_sync_elapsed >= CHANNEL_SYNC_INTERVAL) {
+            device_status chann_sync_status = this->_load_channels();
+            if (chann_sync_status != device_status::SUCCESS) {
+                this->_console_print("WARN: Channels sync failed.");
             }
             this->last_channels_sync = clock_now;
         }
 
-        auto p4_login_elapsed = std::chrono::duration_cast<std::chrono::seconds>(clock_now - this->last_p4_login).count();
+        auto p4_login_elapsed = std::chrono::duration_cast<std::chrono::minutes>(clock_now - this->last_p4_login).count();
         if (this->is_p4_authed) {
-            if (p4_login_elapsed >= 21600) {
+            if (p4_login_elapsed >= PERFORCE_KEEP_ALIVE_INTERVAL) {
                 device_status dev_p4_login_status = this->_create_p4_ticket();
                 if (dev_p4_login_status != device_status::SUCCESS) {
                     this->is_p4_authed = 0U;
-                    this->_console_print("HOR_WARN: P4 auth failed.");
+                    this->_console_print("WARN: P4 auth failed.");
                 }
                 this->last_p4_login = clock_now;
             }
-        } else {
-            if (p4_login_elapsed >= 120) {
-                if (this->_create_p4_ticket() == device_status::SUCCESS) {
-                    this->is_p4_authed = 1U;
-                }
-                this->last_p4_login = clock_now;
+        } else if (p4_login_elapsed >= PERFORCE_LOGIN_INTERVAL) {
+            if (this->_create_p4_ticket() == device_status::SUCCESS) {
+                this->is_p4_authed = 1U;
             }
+            this->last_p4_login = clock_now;
         }
 
-        auto p4_commit_check_elapsed = std::chrono::duration_cast<std::chrono::seconds>(clock_now - this->last_p4_commits_check).count();
-        if (p4_commit_check_elapsed >= 120) {
+        auto p4_check_commits_elapsed = std::chrono::duration_cast<std::chrono::minutes>(clock_now - this->last_p4_commits_check).count();
+        if (p4_check_commits_elapsed >= PERFORCE_CHECK_COMMITS_INTERVAL) {
             for (u32 i = 0; i < this->depots.counter; i++) {
                 if (this->depots.is_active[i]) {
-                    device_status dev_p4_check_status = this->_check_p4_commits(i);
-                    if (dev_p4_check_status != device_status::SUCCESS) {
+                    device_status dev_check_commits_status = this->_check_p4_commits(i);
+                    if (dev_check_commits_status != device_status::SUCCESS) {
                         this->depots.is_active[i] = 0;
-                        // std::cout << "HOR_WARN: Depot " << this->depots.paths[i] << " is unreachable or invalid. Disabling.." << std::endl;
                         char message[256];
-                        std::snprintf(message, sizeof(message), "HOR_WARN: Depot %s is unreachable or invalid. Disabling..", this->depots.paths[i]);
+                        std::snprintf(message, sizeof(message), "WARN: Depot %s is unreachable or invalid. Disabling..", this->depots.paths[i]);
                         this->_console_print(message);
                     }
                 }
@@ -161,8 +152,8 @@ void device::tick(void) noexcept {
             this->last_p4_commits_check = clock_now;
         }
 
-        auto p4_depots_restore_elapsed = std::chrono::duration_cast<std::chrono::seconds>(clock_now - this->last_depots_restore).count();
-        if (p4_depots_restore_elapsed >= 480) {
+        auto p4_restore_depots_elapsed = std::chrono::duration_cast<std::chrono::minutes>(clock_now - this->last_depots_restore).count();
+        if (p4_restore_depots_elapsed >= PERFORCE_RESTORE_DEPOTS_INTERVAL) {
             (void) this->_restore_p4_depots();
             this->last_depots_restore = clock_now;
         }
@@ -173,7 +164,7 @@ void device::tick(void) noexcept {
             break;
         }
 
-        this->arena.reset();
+        this->allocator.reset();
 
         std::this_thread::sleep_for(std::chrono::milliseconds(200));
     }
@@ -192,7 +183,7 @@ const device::cmd_handler device::cmd_dispatch_table[static_cast<u8>(command_opc
     nullptr,
     &device::_exec_print_status,
     &device::_exec_print_channels,
-    nullptr,
+    &device::_exec_reload_config,
     &device::_exec_restore_depots,
     &device::_exec_exit
 };
@@ -213,27 +204,46 @@ void device::_exec_print_status(const command &command) noexcept {
         }
     }
     std::lock_guard<std::mutex> lock(this->console.lock);
-    std::cout << "\n\r\033[2KSYSTEM:\n" << "Gateway: " << (this->is_gw_online ? "online" : "offline") << "\n"
-        << "Messenger: " << (this->is_mess_online ? "online" : "offline") << "\n"
-        << "Depots: " << this->depots.counter << " (" << active_depots << " active)" << "\n\ndevice >> " << std::flush;
+    std::cout << "\n\r\033[2KSystem:\n" << " Gateway: " << (this->is_gw_online ? "online" : "offline") << "\n"
+        << " Messenger: " << (this->is_mess_online ? "online" : "offline") << "\n"
+        << " Depots: " << this->depots.counter << " (" << active_depots << " active)" << "\n\ndevice >> " << std::flush;
 }
 
 void device::_exec_print_channels(const command &command) noexcept {
     std::lock_guard<std::mutex> lock(this->console.lock);
-    std::cout << "\n\r\033[2KMAPPED CHANNELS:\n";
+    std::cout << "\n\r\033[2KMapped channels:\n";
     for (u32 i = 0U; i < this->channels.counter; i++) {
         if (this->channels.parent_ids[i] != 0U) {
             continue;
         }
-        std::cout << this->channels.names[i] << "\n";
+        std::cout << " " << this->channels.names[i] << "\n";
         for (u32 j = 0U; j < this->channels.counter; j++) {
             if (this->channels.parent_ids[j] != this->channels.ids[i]) {
                 continue;
             }
-            std::cout << " -> " << this->channels.names[j] << "\n";
+            std::cout << "  -> " << this->channels.names[j] << "\n";
         }
     }
     std::cout << "\ndevice >> " << std::flush;
+}
+
+void device::_exec_reload_config(const command &command) noexcept {
+    (void) command;
+
+    if (this->_load_state() != device_status::SUCCESS) {
+        this->_console_print("WARN: Config reload failed. Keeping previous depot state.");
+        return;
+    }
+
+    char message[128];
+    std::snprintf(message, sizeof(message), "INFO: Config reloaded (%u depots).", this->depots.counter);
+    this->_console_print(message);
+
+    if (this->_load_channels() != device_status::SUCCESS) {
+        this->_console_print("WARN: Channel sync failed during reload.");
+    } else {
+        this->last_channels_sync = std::chrono::steady_clock::now();
+    }
 }
 
 void device::_exec_restore_depots(const command &command) noexcept {
@@ -245,7 +255,7 @@ void device::_exec_restore_depots(const command &command) noexcept {
 void device::_exec_exit(const command &command) noexcept {
     (void) command;
     std::lock_guard<std::mutex> lock(this->console.lock);
-    std::cout << "\r\033[2KHalting..\n" << std::flush;
+    this->_console_print("Halting..");
     this->is_running.store(0U, std::memory_order_release);
 }
 
@@ -264,7 +274,6 @@ void device::_process_console_cmds(void) noexcept {
 
 void device::_console_tick(void) noexcept {
     char input[256];
-    // std::cout << "device >> " << std::flush;
     while (this->is_running.load(std::memory_order_acquire) != 0U) {
         u8 has_input = 0U;
 
@@ -296,6 +305,8 @@ void device::_console_tick(void) noexcept {
                         command.opcode = command_opcode::PRINT_STATUS;
                     } else if (std::strcmp(input, "channels") == 0) {
                         command.opcode = command_opcode::PRINT_CHANNELS;
+                    } else if (std::strcmp(input, "reload") == 0) {
+                        command.opcode = command_opcode::RELOAD_CONFIG;
                     } else if (std::strcmp(input, "restore") == 0) {
                         command.opcode = command_opcode::RESTORE_DEPOTS;
                     } else if (std::strcmp(input, "exit") == 0) {
@@ -305,7 +316,7 @@ void device::_console_tick(void) noexcept {
                     if (command.opcode != command_opcode::NONE) {
                         this->console.commands.push(command);
                     } else {
-                        this->_console_print("HOR: Unknown command.");
+                        this->_console_print("INFO: Unknown command.");
                     }
                 } else {
                     std::lock_guard<std::mutex> lock(this->console.lock);
@@ -320,20 +331,31 @@ void device::_console_tick(void) noexcept {
     }
 }
 
-device_status device::_load_state(void) noexcept {
-    this->depots.counter = 0;
+device_status device::_load_state() noexcept {
     FILE *file = std::fopen(DEVICE_STATE_FILE, "r");
     if (file == nullptr) {
-        if (errno != ENOENT) {
-            return device_status::READ_ERROR;
+        if (errno == ENOENT) {
+            this->depots.counter = 0U;
+            return this->_save_state();
         }
-        // this->last_p4_commit_id = 0;
-        return this->_save_state();
+        return device_status::READ_ERROR;
     }
 
-    char line[256];
-    while (fgets(line, sizeof(line), file) != nullptr) {
-        if (this->depots.counter >= PERFORCE_MAX_DEPOTS) {
+    decltype(this->depots) depots_copy{};
+    u32 malformed_lines = 0U;
+
+    char line[320];
+    while (std::fgets(line, sizeof(line), file) != nullptr) {
+        char *cursor = line;
+        while (*cursor == ' ' || *cursor == '\t') {
+            cursor++;
+        }
+
+        if (*cursor == '\0' || *cursor == '\n' || *cursor == '\r' || *cursor == '#') {
+            continue;
+        }
+        if (depots_copy.counter >= PERFORCE_MAX_DEPOTS) {
+            this->_console_print("WARN: PERFORCE_MAX_DEPOTS limit reached; remaining entries ignored.");
             break;
         }
 
@@ -342,19 +364,36 @@ device_status device::_load_state(void) noexcept {
         i32 commit_id = 0;
         i32 changelog_id = 0;
 
-        if (std::sscanf(line, "depot=%127[^,],%100[^,],%d,%d", path, channel, &commit_id, &changelog_id) == 4) {
-            std::strncpy(this->depots.paths[this->depots.counter], path, sizeof(this->depots.paths[0]) - 1);
-            this->depots.paths[this->depots.counter][sizeof(this->depots.paths[0]) - 1] = '\0';
-            std::strncpy(this->depots.channels[this->depots.counter], channel, sizeof(this->depots.channels[0]) - 1);
-            this->depots.channels[this->depots.counter][sizeof(this->depots.channels[0]) - 1] = '\0';
-            this->depots.commit_ids[this->depots.counter] = commit_id;
-            this->depots.changelog_ids[this->depots.counter] = changelog_id;
-            this->depots.is_active[this->depots.counter] = 1;
-            this->depots.counter++;
+        const i32 parsed = std::sscanf(cursor, "depot=%127[^,],%100[^,],%d,%d", path, channel, &commit_id, &changelog_id);
+        if (parsed == 3 || parsed == 4) {
+            const u32 idx = depots_copy.counter;
+            std::strncpy(depots_copy.paths[idx], path, sizeof(depots_copy.paths[0]) - 1U);
+            depots_copy.paths[idx][sizeof(depots_copy.paths[0]) - 1U] = '\0';
+            std::strncpy(depots_copy.channels[idx], channel, sizeof(depots_copy.channels[0]) - 1U);
+            depots_copy.channels[idx][sizeof(depots_copy.channels[0]) - 1U] = '\0';
+            depots_copy.commit_ids[idx] = commit_id;
+            depots_copy.changelog_ids[idx] = (parsed == 4) ? changelog_id : 0;
+            depots_copy.is_active[idx] = 1U;
+            depots_copy.counter++;
+        } else {
+            malformed_lines++;
         }
     }
 
     (void) std::fclose(file);
+
+    if (malformed_lines > 0U) {
+        char warn[128];
+        std::snprintf(warn, sizeof(warn), "WARN: Skipped %u malformed line(s) in %s.", malformed_lines, DEVICE_STATE_FILE);
+        this->_console_print(warn);
+
+        if (depots_copy.counter == 0U) {
+            return device_status::READ_ERROR;
+        }
+    }
+
+    std::memcpy(&this->depots, &depots_copy, sizeof(this->depots));
+
     return device_status::SUCCESS;
 }
 
@@ -380,30 +419,30 @@ device_status device::_save_state(void) noexcept {
 device_status device::_load_channels(void) noexcept {
     const char *guild = std::getenv("GUILD");
     if (guild == nullptr || std::strlen(guild) == 0) {
-        // std::cout << "HOR_ERR: Missing guild ID." << std::endl;
-        // std::cout << "HOR_ERR: Skipping channel sync." << std::endl;
-        this->_console_print("HOR_ERR: Missing guild ID.");
+        this->_console_print("ERR: Missing guild ID.");
         this->_console_print("Skipping channel sync.");
         return device_status::MISSING_GUILD;
     }
 
+    linear_scope scope(this->allocator);
+
     char url[256], headers[256];
     std::snprintf(url, sizeof(url), "%s/guilds/%s/channels", DISCORD_API_URL, guild);
-    std::snprintf(headers, sizeof(headers), "Authorization: Bot %s\r\nContent-Type: application/json\r\n", this->token);
+    std::snprintf(headers, sizeof(headers), "AutINFOization: Bot %s\r\nContent-Type: application/json\r\n", this->token);
 
-    // char response[65536] = {0};
-    allocator_result<char> response_result = this->arena.allocate<char>(65536U);
+    constexpr u32 RESPONSE_SIZE = 65536U;
+
+    allocator_result<char> response_result = this->allocator.allocate<char>(RESPONSE_SIZE);
     if (response_result.status != allocator_status::SUCCESS) {
-        this->_console_print("HOR_ERR: Allocator out-of-memory during channel sync.");
+        this->_console_print("ERR: Allocator out-of-memory during channel sync.");
         return device_status::OUT_OF_MEMORY;
     }
     char *response = response_result.ptr;
     response[0] = '\0';
 
-    requester_status req_get_channels_status = this->requester.get(url, headers, response, sizeof(response));
+    requester_status req_get_channels_status = this->requester.get(url, headers, response, RESPONSE_SIZE);
     if (req_get_channels_status != requester_status::SUCCESS) {
-        // std::cout << "HOR_ERR: HTTP request failed to fetch channels." << std::endl;
-        this->_console_print("HOR_ERR: HTTP request failed to fetch channels.");
+        this->_console_print("ERR: HTTP request failed to fetch channels.");
         return device_status::NETWORK_ERROR;
     }
 
@@ -478,7 +517,7 @@ device_status device::_load_channels(void) noexcept {
     std::memcpy(&this->channels, &channels_copy, sizeof(this->channels));
     
     char message[256];
-    std::snprintf(message, sizeof(message), "HOR: %u channels found.", this->channels.counter);
+    std::snprintf(message, sizeof(message), "INFO: %u channels found.", this->channels.counter);
     this->_console_print(message);
 
     return device_status::SUCCESS;
@@ -530,19 +569,17 @@ u64 device::_get_channel_id(const char *name) noexcept {
     return 0;
 }
 
-device_status device::_restore_gateway_conn(void) noexcept {
+device_status device::_restore_gateway_connection(void) noexcept {
     this->gateway.terminate();
 
     gateway_status gate_init_status = this->gateway.initialize(this->token);
     if (gate_init_status != gateway_status::SUCCESS) {
-        // std::cout << "HOR_WARN: Gateway offline." << std::endl;
-        this->_console_print("HOR_WARN: Gateway offline.");
+        this->_console_print("WARN: Gateway offline.");
         return device_status::NETWORK_ERROR;
     }
 
     this->is_gw_online = 1;
-    // std::cout << "HOR: Gateway connected." << std::endl;
-    this->_console_print("HOR: Gateway connected.");
+    this->_console_print("INFO: Gateway connected.");
 
     return device_status::SUCCESS;
 }
@@ -554,8 +591,8 @@ device_status device::_restart_messenger(void) noexcept {
 device_status device::_create_p4_ticket(void) noexcept {
     const char *pass = std::getenv("PASS");
     if (pass == nullptr || std::strlen(pass) == 0) {
-        // std::cout << "HOR_ERR: Missing P4 password." << std::endl;
-        this->_console_print("HOR_ERR: Missing P4 password.");
+        // std::cout << "ERR: Missing P4 password." << std::endl;
+        this->_console_print("ERR: Missing P4 password.");
         return device_status::MISSING_PASS;
     }
 
@@ -580,13 +617,13 @@ device_status device::_create_p4_ticket(void) noexcept {
 #endif
 
     if (exit_code != 0) {
-        // std::cout << "HOR_WARN: P4 login failed." << std::endl;
-        this->_console_print("HOR_WARN: P4 login failed.");
+        // std::cout << "WARN: P4 login failed." << std::endl;
+        this->_console_print("WARN: P4 login failed.");
         return device_status::READ_ERROR;
     }
 
-    // std::cout << "HOR: P4 authorized." << std::endl;
-    this->_console_print("HOR: P4 authorized.");
+    // std::cout << "INFO: P4 autINFOized." << std::endl;
+    this->_console_print("INFO: P4 autINFOized.");
 
     return device_status::SUCCESS;
 }
@@ -663,7 +700,28 @@ device_status device::_check_p4_commits(const u32 depot_id) noexcept {
         return device_status::READ_ERROR;
     }
 
-    char content[1024] = {0}, line[256];
+    linear_scope scope(this->allocator);
+    
+    constexpr u32 CONTENT_SIZE = 1024U;
+    constexpr u32 MESSAGE_SIZE = 1536U;
+
+    allocator_result<char> content_alloc_result = this->allocator.allocate<char>(CONTENT_SIZE);
+    allocator_result<char> message_alloc_result = this->allocator.allocate<char>(MESSAGE_SIZE);
+    if (content_alloc_result.status != allocator_status::SUCCESS || message_alloc_result.status != allocator_status::SUCCESS) {
+#ifdef _WIN32
+        _pclose(cmd_p4_desc_pipe);
+#else
+        pclose(cmd_p4_desc_pipe);
+#endif
+        return device_status::OUT_OF_MEMORY;
+    }
+
+    char *content = content_alloc_result.ptr;
+    char *message = message_alloc_result.ptr;
+    content[0] = '\0';
+    message[0] = '\0';
+
+    char line[256];
     u32 position = 0;
     while (std::fgets(line, sizeof(line), cmd_p4_desc_pipe) != nullptr) {
         size_t line_len = std::strlen(line);
@@ -682,9 +740,9 @@ device_status device::_check_p4_commits(const u32 depot_id) noexcept {
         }
 
         if (*line_start != '-') {
-            position += std::snprintf(content + position, sizeof(content) - position, "- %s\\n", line_start);
+            position += std::snprintf(content + position, CONTENT_SIZE - position, "- %s\\n", line_start);
         } else {
-            position += std::snprintf(content + position, sizeof(content) - position, "%s\\n", line_start);
+            position += std::snprintf(content + position, CONTENT_SIZE - position, "%s\\n", line_start);
         }
     }
 
@@ -695,9 +753,7 @@ device_status device::_check_p4_commits(const u32 depot_id) noexcept {
 #endif
 
     const i32 next_changelog_id = this->depots.changelog_ids[depot_id] + 1;
-
-    char message[1536];
-    std::snprintf(message, sizeof(message), "CHANGELOG #%d\\n%s", next_changelog_id, content);
+    std::snprintf(message, MESSAGE_SIZE, "CHANGELOG #%d\\n%s", next_changelog_id, content);
 
     u64 channel_id = this->_get_channel_id(channel_name);
     if (channel_id != 0) {
@@ -742,14 +798,15 @@ device_status device::_restore_p4_depots(void) noexcept {
         if (this->_check_p4_commits(i) == device_status::SUCCESS) {
             this->depots.is_active[i] = 1U;
             restored_depots++;
+
             char message[256];
-            std::snprintf(message, sizeof(message), "HOR: Depot %s restored.", this->depots.paths[i]);
+            std::snprintf(message, sizeof(message), "INFO: Depot %s restored.", this->depots.paths[i]);
             this->_console_print(message);
         }
     }
 
     if (restored_depots == 0U) {
-        this->_console_print("HOR: No inactive depots have been restored.");
+        this->_console_print("INFO: No inactive depots have been restored.");
     }
 
     return device_status::SUCCESS;
