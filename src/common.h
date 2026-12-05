@@ -2,6 +2,7 @@
 #define HOR_COMMON_H
 
 #include <cstdint>
+#include <cstddef>
 
 #define DISCORD_API_URL "https://discord.com/api/v10/"
 #define DISCORD_MAX_CHANNELS 64
