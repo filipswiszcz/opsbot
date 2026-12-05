@@ -92,7 +92,6 @@ private:
     std::chrono::steady_clock::time_point last_p4_login;
     std::chrono::steady_clock::time_point last_p4_commits_check;
     std::chrono::steady_clock::time_point last_depots_restore;
-    // i32 last_p4_commit_id;
 
     typedef void (device::*cmd_handler) (const command&) noexcept;
 
