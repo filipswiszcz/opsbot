@@ -238,6 +238,21 @@ void device::_exec_print_channels(const command &command) noexcept {
 
 void device::_exec_reload_config(const command &command) noexcept {
     (void) command;
+
+    if (this->_load_state() != device_status::SUCCESS) {
+        this->_console_print("HOR_WARN: Config reload failed. Keeping previous depot state.");
+        return;
+    }
+
+    char message[128];
+    std::snprintf(message, sizeof(message), "HOR: Config reloaded (%u depots).", this->depots.counter);
+    this->_console_print(message);
+
+    if (this->_load_channels() != device_status::SUCCESS) {
+        this->_console_print("HOR_WARN: Channel sync failed during reload.");
+    } else {
+        this->last_channels_sync = std::chrono::steady_clock::now();
+    }
 }
 
 void device::_exec_restore_depots(const command &command) noexcept {
@@ -249,7 +264,7 @@ void device::_exec_restore_depots(const command &command) noexcept {
 void device::_exec_exit(const command &command) noexcept {
     (void) command;
     std::lock_guard<std::mutex> lock(this->console.lock);
-    std::cout << "\r\033[2KHalting..\n" << std::flush;
+    this->_console_print("Halting..");
     this->is_running.store(0U, std::memory_order_release);
 }
 
@@ -799,6 +814,7 @@ device_status device::_restore_p4_depots(void) noexcept {
         if (this->_check_p4_commits(i) == device_status::SUCCESS) {
             this->depots.is_active[i] = 1U;
             restored_depots++;
+
             char message[256];
             std::snprintf(message, sizeof(message), "HOR: Depot %s restored.", this->depots.paths[i]);
             this->_console_print(message);
