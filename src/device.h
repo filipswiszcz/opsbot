@@ -9,6 +9,8 @@
 #include "messenger.h"
 #include "requester.h"
 
+namespace chrono = std::chrono;
+
 enum class device_status : u8 {
     SUCCESS = 0,
     INIT_ERROR,
@@ -86,12 +88,12 @@ private:
     u8 is_mess_online;
     u8 is_p4_authed;
 
-    std::chrono::steady_clock::time_point last_gateway_ping;
-    std::chrono::steady_clock::time_point last_channels_sync;
+    chrono::steady_clock::time_point last_gateway_ping;
+    chrono::steady_clock::time_point last_channels_sync;
 
-    std::chrono::steady_clock::time_point last_p4_login;
-    std::chrono::steady_clock::time_point last_p4_commits_check;
-    std::chrono::steady_clock::time_point last_depots_restore;
+    chrono::steady_clock::time_point last_p4_login;
+    chrono::steady_clock::time_point last_p4_commits_check;
+    chrono::steady_clock::time_point last_depots_restore;
 
     typedef void (device::*cmd_handler) (const command&) noexcept;
 
