@@ -68,9 +68,9 @@ device_status device::initialize(void) noexcept {
         this->_console_print("WARN: Could not access or create state file. Defaulting commit ID to 0.");
     }
 
-    device_status dev_chan_status = this->_load_channels();
-    if (dev_chan_status != device_status::SUCCESS) {
-        this->_console_print("HOT_WARN: Channels sync failed.");
+    device_status dev_chann_status = this->_load_channels();
+    if (dev_chann_status != device_status::SUCCESS) {
+        this->_console_print("WARN: Channels sync failed.");
     }
 
     this->last_channels_sync = std::chrono::steady_clock::now();
@@ -255,8 +255,8 @@ void device::_exec_restore_depots(const command &command) noexcept {
 void device::_exec_exit(const command &command) noexcept {
     (void) command;
     std::lock_guard<std::mutex> lock(this->console.lock);
-    this->_console_print("Halting..");
     this->is_running.store(0U, std::memory_order_release);
+    std::cout << "\r\033[2KHalting..\n" << std::flush;
 }
 
 void device::_process_console_cmds(void) noexcept {
@@ -428,17 +428,19 @@ device_status device::_load_channels(void) noexcept {
 
     char url[256], headers[256];
     std::snprintf(url, sizeof(url), "%s/guilds/%s/channels", DISCORD_API_URL, guild);
-    std::snprintf(headers, sizeof(headers), "AutINFOization: Bot %s\r\nContent-Type: application/json\r\n", this->token);
+    std::snprintf(headers, sizeof(headers), "Authorization: Bot %s\r\nContent-Type: application/json\r\n", this->token);
 
     constexpr u32 RESPONSE_SIZE = 65536U;
 
-    allocator_result<char> response_result = this->allocator.allocate<char>(RESPONSE_SIZE);
-    if (response_result.status != allocator_status::SUCCESS) {
-        this->_console_print("ERR: Allocator out-of-memory during channel sync.");
-        return device_status::OUT_OF_MEMORY;
-    }
-    char *response = response_result.ptr;
-    response[0] = '\0';
+    // allocator_result<char> response_result = this->allocator.allocate<char>(RESPONSE_SIZE);
+    // if (response_result.status != allocator_status::SUCCESS) {
+    //     this->_console_print("ERR: Allocator out-of-memory during channel sync.");
+    //     return device_status::OUT_OF_MEMORY;
+    // }
+    // char *response = response_result.ptr;
+    // response[0] = '\0';
+
+    char response[RESPONSE_SIZE] = {0};
 
     requester_status req_get_channels_status = this->requester.get(url, headers, response, RESPONSE_SIZE);
     if (req_get_channels_status != requester_status::SUCCESS) {

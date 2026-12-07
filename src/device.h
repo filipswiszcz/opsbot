@@ -74,7 +74,8 @@ private:
         u32 counter;
     } depots;
 
-    static_assert(((65536U + sizeof(channels) + 128U) <= DEVICE_ALLOCATOR_CAPACITY), "Device scratch capacity is too small for channel sync.");
+    static_assert(((65536U + sizeof(channels) + 128U) <= DEVICE_ALLOCATOR_CAPACITY), 
+        "Device scratch capacity is too small for channel sync.");
     
     linear_allocator<DEVICE_ALLOCATOR_CAPACITY> allocator;
 
