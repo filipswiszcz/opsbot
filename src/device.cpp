@@ -53,7 +53,7 @@ device_status device::initialize(void) noexcept {
         this->_console_print("ERR: Gateway offline.");
     }
 
-    this->last_gateway_ping = std::chrono::steady_clock::now(); 
+    this->last_gateway_ping = chrono::steady_clock::now(); 
 
     messenger_status mess_init_status = this->messenger.initialize(&this->dispatcher, &this->requester, token);
     if (mess_init_status == messenger_status::SUCCESS) {
@@ -73,7 +73,7 @@ device_status device::initialize(void) noexcept {
         this->_console_print("WARN: Channels sync failed.");
     }
 
-    this->last_channels_sync = std::chrono::steady_clock::now();
+    this->last_channels_sync = chrono::steady_clock::now();
 
     device_status dev_p4_login = this->_create_p4_ticket();
     if (dev_p4_login == device_status::SUCCESS) {
@@ -82,9 +82,9 @@ device_status device::initialize(void) noexcept {
         this->_console_print("WARN: P4 auth failed.");
     }
 
-    this->last_p4_login = std::chrono::steady_clock::now();
-    this->last_p4_commits_check = std::chrono::steady_clock::now();
-    this->last_depots_restore = std::chrono::steady_clock::now();
+    this->last_p4_login = chrono::steady_clock::now();
+    this->last_p4_commits_check = chrono::steady_clock::now();
+    this->last_depots_restore = chrono::steady_clock::now();
 
     this->console.worker = std::thread(&device::_console_tick, this);
 
@@ -93,9 +93,9 @@ device_status device::initialize(void) noexcept {
 
 void device::tick(void) noexcept {
     while (this->is_running.load(std::memory_order_acquire) != 0U) {
-        auto clock_now = std::chrono::steady_clock::now();
+        auto clock_now = chrono::steady_clock::now();
 
-        auto gw_ping_elapsed = std::chrono::duration_cast<std::chrono::seconds>(clock_now - this->last_gateway_ping).count();
+        auto gw_ping_elapsed = chrono::duration_cast<chrono::seconds>(clock_now - this->last_gateway_ping).count();
         if (this->is_gw_online) {
             if (gw_ping_elapsed >= GATEWAY_PING_INTERVAL) {
                 gateway_status gw_ping_status = this->gateway.ping();
@@ -110,7 +110,7 @@ void device::tick(void) noexcept {
             this->last_gateway_ping = clock_now;
         }
 
-        auto chann_sync_elapsed = std::chrono::duration_cast<std::chrono::hours>(clock_now - this->last_channels_sync).count();
+        auto chann_sync_elapsed = chrono::duration_cast<chrono::hours>(clock_now - this->last_channels_sync).count();
         if (chann_sync_elapsed >= CHANNEL_SYNC_INTERVAL) {
             device_status chann_sync_status = this->_load_channels();
             if (chann_sync_status != device_status::SUCCESS) {
@@ -119,7 +119,7 @@ void device::tick(void) noexcept {
             this->last_channels_sync = clock_now;
         }
 
-        auto p4_login_elapsed = std::chrono::duration_cast<std::chrono::minutes>(clock_now - this->last_p4_login).count();
+        auto p4_login_elapsed = chrono::duration_cast<chrono::minutes>(clock_now - this->last_p4_login).count();
         if (this->is_p4_authed) {
             if (p4_login_elapsed >= PERFORCE_KEEP_ALIVE_INTERVAL) {
                 device_status dev_p4_login_status = this->_create_p4_ticket();
@@ -136,7 +136,7 @@ void device::tick(void) noexcept {
             this->last_p4_login = clock_now;
         }
 
-        auto p4_check_commits_elapsed = std::chrono::duration_cast<std::chrono::minutes>(clock_now - this->last_p4_commits_check).count();
+        auto p4_check_commits_elapsed = chrono::duration_cast<chrono::minutes>(clock_now - this->last_p4_commits_check).count();
         if (p4_check_commits_elapsed >= PERFORCE_CHECK_COMMITS_INTERVAL) {
             for (u32 i = 0; i < this->depots.counter; i++) {
                 if (this->depots.is_active[i]) {
@@ -152,7 +152,7 @@ void device::tick(void) noexcept {
             this->last_p4_commits_check = clock_now;
         }
 
-        auto p4_restore_depots_elapsed = std::chrono::duration_cast<std::chrono::minutes>(clock_now - this->last_depots_restore).count();
+        auto p4_restore_depots_elapsed = chrono::duration_cast<chrono::minutes>(clock_now - this->last_depots_restore).count();
         if (p4_restore_depots_elapsed >= PERFORCE_RESTORE_DEPOTS_INTERVAL) {
             (void) this->_restore_p4_depots();
             this->last_depots_restore = clock_now;
@@ -166,7 +166,7 @@ void device::tick(void) noexcept {
 
         this->allocator.reset();
 
-        std::this_thread::sleep_for(std::chrono::milliseconds(200));
+        std::this_thread::sleep_for(chrono::milliseconds(200));
     }
 }
 
@@ -242,14 +242,14 @@ void device::_exec_reload_config(const command &command) noexcept {
     if (this->_load_channels() != device_status::SUCCESS) {
         this->_console_print("WARN: Channel sync failed during reload.");
     } else {
-        this->last_channels_sync = std::chrono::steady_clock::now();
+        this->last_channels_sync = chrono::steady_clock::now();
     }
 }
 
 void device::_exec_restore_depots(const command &command) noexcept {
     (void) command;
     (void) this->_restore_p4_depots();
-    this->last_depots_restore = std::chrono::steady_clock::now();
+    this->last_depots_restore = chrono::steady_clock::now();
 }
 
 void device::_exec_exit(const command &command) noexcept {
@@ -326,7 +326,7 @@ void device::_console_tick(void) noexcept {
         }
 
 #ifdef _WIN32
-        std::this_thread::sleep_for(std::chrono::milliseconds(100));
+        std::this_thread::sleep_for(chrono::milliseconds(100));
 #endif
     }
 }
@@ -789,7 +789,7 @@ device_status device::_restore_p4_depots(void) noexcept {
     }
 
     this->is_p4_authed = 1U;
-    this->last_p4_login = std::chrono::steady_clock::now();
+    this->last_p4_login = chrono::steady_clock::now();
 
     u32 restored_depots = 0U;
     for (u32 i = 0U; i < this->depots.counter; i++) {
