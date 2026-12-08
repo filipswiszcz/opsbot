@@ -2,7 +2,7 @@
 #define HOR_MESSENGER_H
 
 #include "common.h"
-#include "memory.h"
+// #include "memory.h"
 
 class dispatcher;
 class requester;
@@ -35,7 +35,7 @@ private:
 
     char auth_header[128]{};
 
-    lf_pool_allocator<message, MESSAGE_POOL_CAPACITY> pool;
+    // lf_pool_allocator<message, MESSAGE_POOL_CAPACITY> pool;
 
     static void _worker_execute_send(const u8 *data, void *context) noexcept;
 };

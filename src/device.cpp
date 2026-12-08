@@ -424,13 +424,13 @@ device_status device::_load_channels(void) noexcept {
         return device_status::MISSING_GUILD;
     }
 
-    linear_scope scope(this->allocator);
+    // linear_scope scope(this->allocator);
 
     char url[256], headers[256];
     std::snprintf(url, sizeof(url), "%s/guilds/%s/channels", DISCORD_API_URL, guild);
     std::snprintf(headers, sizeof(headers), "Authorization: Bot %s\r\nContent-Type: application/json\r\n", this->token);
 
-    constexpr u32 RESPONSE_SIZE = 65536U;
+    // constexpr u32 RESPONSE_SIZE = 65536U;
 
     // allocator_result<char> response_result = this->allocator.allocate<char>(RESPONSE_SIZE);
     // if (response_result.status != allocator_status::SUCCESS) {
@@ -440,9 +440,8 @@ device_status device::_load_channels(void) noexcept {
     // char *response = response_result.ptr;
     // response[0] = '\0';
 
-    char response[RESPONSE_SIZE] = {0};
-
-    requester_status req_get_channels_status = this->requester.get(url, headers, response, RESPONSE_SIZE);
+    char response[65536] = {0};
+    requester_status req_get_channels_status = this->requester.get(url, headers, response, sizeof(response));
     if (req_get_channels_status != requester_status::SUCCESS) {
         this->_console_print("ERR: HTTP request failed to fetch channels.");
         return device_status::NETWORK_ERROR;
@@ -619,13 +618,13 @@ device_status device::_create_p4_ticket(void) noexcept {
 #endif
 
     if (exit_code != 0) {
-        // std::cout << "WARN: P4 login failed." << std::endl;
-        this->_console_print("WARN: P4 login failed.");
+        std::cout << "WARN: P4 login failed." << std::endl;
+        // this->_console_print("WARN: P4 login failed.");
         return device_status::READ_ERROR;
     }
 
-    // std::cout << "INFO: P4 autINFOized." << std::endl;
-    this->_console_print("INFO: P4 autINFOized.");
+    std::cout << "INFO: P4 authorized." << std::endl;
+    // this->_console_print("INFO: P4 authorized.");
 
     return device_status::SUCCESS;
 }

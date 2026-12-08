@@ -15,11 +15,13 @@ enum class task_type : u8 {
 
 typedef void (*handler) (const u8 *data, void *context);
 
-constexpr u32 MAX_TASK_DATA_SIZE = 64U;
+// constexpr u32 MAX_TASK_DATA_SIZE = 64U;
+constexpr u32 MAX_TASK_DATA_SIZE = 2560U;
 
 struct task {
     task_type type;
-    alignas(8) u8 data[MAX_TASK_DATA_SIZE];
+    // alignas(8) u8 data[MAX_TASK_DATA_SIZE];
+    u8 data[MAX_TASK_DATA_SIZE];
 };
 
 enum class dispatcher_status : u8 {
@@ -53,10 +55,13 @@ private:
     std::mutex lock;
     std::condition_variable cv;
 
-    task tasks[MAX_QUEUE_TASKS]{};
-    u32 task_counter{0U}, tasks_head{0U}, tasks_tail{0U};
+    // task tasks[MAX_QUEUE_TASKS]{};
+    // u32 task_counter{0U}, tasks_head{0U}, tasks_tail{0U};
+    task tasks[MAX_QUEUE_TASKS];
+    u32 task_counter, tasks_head, tasks_tail;
 
-    std::atomic<u8> is_running{0U};
+    // std::atomic<u8> is_running{0U};
+    std::atomic<u8> is_running;
 
     void _worker_update(void) noexcept;
 };
