@@ -16,3 +16,6 @@ build
 
 # vscode files
 .vscode
+
+# other files
+*.dat
