@@ -216,12 +216,12 @@ void device::_exec_print_channels(const command &command) noexcept {
         if (this->channels.parent_ids[i] != 0U) {
             continue;
         }
-        std::cout << " " << this->channels.names[i] << "\n";
+        std::cout << " " << this->channels.names[i] << "\\\n";
         for (u32 j = 0U; j < this->channels.counter; j++) {
             if (this->channels.parent_ids[j] != this->channels.ids[i]) {
                 continue;
             }
-            std::cout << "  -> " << this->channels.names[j] << "\n";
+            std::cout << " |-- " << this->channels.names[j] << "\n";
         }
     }
     std::cout << "\ndevice >> " << std::flush;
@@ -255,8 +255,8 @@ void device::_exec_restore_depots(const command &command) noexcept {
 void device::_exec_exit(const command &command) noexcept {
     (void) command;
     std::lock_guard<std::mutex> lock(this->console.lock);
-    this->is_running.store(0U, std::memory_order_release);
     std::cout << "\r\033[2KHalting..\n" << std::flush;
+    this->is_running.store(0U, std::memory_order_release);
 }
 
 void device::_process_console_cmds(void) noexcept {
@@ -618,13 +618,13 @@ device_status device::_create_p4_ticket(void) noexcept {
 #endif
 
     if (exit_code != 0) {
-        std::cout << "WARN: P4 login failed." << std::endl;
-        // this->_console_print("WARN: P4 login failed.");
+        // std::cout << "WARN: P4 login failed." << std::endl;
+        this->_console_print("WARN: P4 login failed.");
         return device_status::READ_ERROR;
     }
 
-    std::cout << "INFO: P4 authorized." << std::endl;
-    // this->_console_print("INFO: P4 authorized.");
+    // std::cout << "INFO: P4 authorized." << std::endl;
+    this->_console_print("INFO: P4 authorized.");
 
     return device_status::SUCCESS;
 }
