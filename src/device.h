@@ -27,6 +27,7 @@ enum class command_opcode : u8 {
     NONE = 0,
     PRINT_STATUS,
     PRINT_CHANNELS,
+    PRINT_DEPOTS,
     RELOAD_CONFIG,
     RESTORE_DEPOTS,
     PRINT_HELP,
@@ -78,7 +79,7 @@ private:
     } depots;
 
     static_assert(((65536U + sizeof(channels) + 128U) <= DEVICE_ALLOCATOR_CAPACITY), 
-        "Device scratch capacity is too small for channel sync.");
+        "Device allocator capacity is too small for channel sync.");
     
     linear_allocator<DEVICE_ALLOCATOR_CAPACITY> allocator;
 
@@ -105,6 +106,7 @@ private:
 
     void _exec_print_status(const command &command) noexcept;
     void _exec_print_channels(const command &command) noexcept;
+    void _exec_print_depots(const command &command) noexcept;
     void _exec_reload_config(const command &command) noexcept;
     void _exec_restore_depots(const command &command) noexcept;
     void _exec_help(const command &command) noexcept;

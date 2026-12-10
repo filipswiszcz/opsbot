@@ -186,6 +186,7 @@ const device::cmd_handler device::cmd_dispatch_table[static_cast<u8>(command_opc
     nullptr,
     &device::_exec_print_status,
     &device::_exec_print_channels,
+    &device::_exec_print_depots,
     &device::_exec_reload_config,
     &device::_exec_restore_depots,
     &device::_exec_help,
@@ -215,6 +216,7 @@ void device::_exec_print_status(const command &command) noexcept {
 }
 
 void device::_exec_print_channels(const command &command) noexcept {
+    (void) command;
     std::lock_guard<std::mutex> lock(this->console.lock);
     std::cout << "\n\r\033[2KMapped channels:\n";
     for (u32 i = 0U; i < this->channels.counter; i++) {
@@ -228,6 +230,20 @@ void device::_exec_print_channels(const command &command) noexcept {
             }
             std::cout << " |-- " << this->channels.names[j] << "\n";
         }
+    }
+    std::cout << "\ndevice >> " << std::flush;
+}
+
+void device::_exec_print_depots(const command &command) noexcept {
+    (void) command;
+    std::lock_guard<std::mutex> lock(this->console.lock);
+    std::cout << "\n\r\033[2KDepots:\n";
+    for (u32 i = 0U; i < this->depots.counter; i++) {
+        std::cout << " depot=" << this->depots.paths[i]
+            << ", channel=" << this->depots.channels[i]
+            << ", commit_id=" << this->depots.commit_ids[i]
+            << ", changelog id=" << this->depots.changelog_ids[i]
+            << ", active=" << (this->depots.is_active[i] ? "yes\n" : "no\n");
     }
     std::cout << "\ndevice >> " << std::flush;
 }
@@ -262,8 +278,8 @@ void device::_exec_help(const command &command) noexcept {
     std::lock_guard<std::mutex> lock(this->console.lock);
     std::cout << "\n\r\033[2KCommands:\n" 
         << " system: lists modules and their state\n"
-        << " depots: lists Perforce depots\n"
         << " channels: lists Discord server's channels\n"
+        << " depots: lists Perforce depots\n"
         << " exit: halts the program" << "\n\ndevice >> " << std::flush;
 }
 
@@ -320,6 +336,8 @@ void device::_console_tick(void) noexcept {
                         command.opcode = command_opcode::PRINT_STATUS;
                     } else if (std::strcmp(input, "channels") == 0) {
                         command.opcode = command_opcode::PRINT_CHANNELS;
+                    } else if (std::strcmp(input, "depots") == 0) {
+                        command.opcode = command_opcode::PRINT_DEPOTS;
                     } else if (std::strcmp(input, "reload") == 0) {
                         command.opcode = command_opcode::RELOAD_CONFIG;
                     } else if (std::strcmp(input, "restore") == 0) {
