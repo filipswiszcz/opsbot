@@ -78,6 +78,7 @@ device_status device::initialize(void) noexcept {
     device_status dev_p4_login = this->_create_p4_ticket();
     if (dev_p4_login == device_status::SUCCESS) {
         this->is_p4_authed = 1;
+        this->_console_print("INFO: P4 authorized.");
     } else {
         this->_console_print("WARN: P4 auth failed.");
     }
@@ -126,6 +127,8 @@ void device::tick(void) noexcept {
                 if (dev_p4_login_status != device_status::SUCCESS) {
                     this->is_p4_authed = 0U;
                     this->_console_print("WARN: P4 auth failed.");
+                } else {
+                    this->_console_print("INFO: P4 authorized.");
                 }
                 this->last_p4_login = clock_now;
             }
@@ -185,6 +188,7 @@ const device::cmd_handler device::cmd_dispatch_table[static_cast<u8>(command_opc
     &device::_exec_print_channels,
     &device::_exec_reload_config,
     &device::_exec_restore_depots,
+    &device::_exec_help,
     &device::_exec_exit
 };
 
@@ -204,7 +208,8 @@ void device::_exec_print_status(const command &command) noexcept {
         }
     }
     std::lock_guard<std::mutex> lock(this->console.lock);
-    std::cout << "\n\r\033[2KSystem:\n" << " Gateway: " << (this->is_gw_online ? "online" : "offline") << "\n"
+    std::cout << "\n\r\033[2KSystem:\n" 
+        << " Gateway: " << (this->is_gw_online ? "online" : "offline") << "\n"
         << " Messenger: " << (this->is_mess_online ? "online" : "offline") << "\n"
         << " Depots: " << this->depots.counter << " (" << active_depots << " active)" << "\n\ndevice >> " << std::flush;
 }
@@ -216,7 +221,7 @@ void device::_exec_print_channels(const command &command) noexcept {
         if (this->channels.parent_ids[i] != 0U) {
             continue;
         }
-        std::cout << " " << this->channels.names[i] << "\\\n";
+        std::cout << " " << this->channels.names[i] << "/\n";
         for (u32 j = 0U; j < this->channels.counter; j++) {
             if (this->channels.parent_ids[j] != this->channels.ids[i]) {
                 continue;
@@ -250,6 +255,16 @@ void device::_exec_restore_depots(const command &command) noexcept {
     (void) command;
     (void) this->_restore_p4_depots();
     this->last_depots_restore = chrono::steady_clock::now();
+}
+
+void device::_exec_help(const command &command) noexcept {
+    (void) command;
+    std::lock_guard<std::mutex> lock(this->console.lock);
+    std::cout << "\n\r\033[2KCommands:\n" 
+        << " system: lists modules and their state\n"
+        << " depots: lists Perforce depots\n"
+        << " channels: lists Discord server's channels\n"
+        << " exit: halts the program" << "\n\ndevice >> " << std::flush;
 }
 
 void device::_exec_exit(const command &command) noexcept {
@@ -309,8 +324,10 @@ void device::_console_tick(void) noexcept {
                         command.opcode = command_opcode::RELOAD_CONFIG;
                     } else if (std::strcmp(input, "restore") == 0) {
                         command.opcode = command_opcode::RESTORE_DEPOTS;
+                    } else if (std::strcmp(input, "help") == 0) {
+                        command.opcode = command_opcode::PRINT_HELP;
                     } else if (std::strcmp(input, "exit") == 0) {
-                        command.opcode = command_opcode::SHUTDOWN;
+                        command.opcode = command_opcode::HALT;
                     }
 
                     if (command.opcode != command_opcode::NONE) {
@@ -420,28 +437,27 @@ device_status device::_load_channels(void) noexcept {
     const char *guild = std::getenv("GUILD");
     if (guild == nullptr || std::strlen(guild) == 0) {
         this->_console_print("ERR: Missing guild ID.");
-        this->_console_print("Skipping channel sync.");
+        this->_console_print("Skipping channel sync..");
         return device_status::MISSING_GUILD;
     }
-
-    // linear_scope scope(this->allocator);
 
     char url[256], headers[256];
     std::snprintf(url, sizeof(url), "%s/guilds/%s/channels", DISCORD_API_URL, guild);
     std::snprintf(headers, sizeof(headers), "Authorization: Bot %s\r\nContent-Type: application/json\r\n", this->token);
 
-    // constexpr u32 RESPONSE_SIZE = 65536U;
+    constexpr u32 RESPONSE_SIZE = 65536U;
 
-    // allocator_result<char> response_result = this->allocator.allocate<char>(RESPONSE_SIZE);
-    // if (response_result.status != allocator_status::SUCCESS) {
-    //     this->_console_print("ERR: Allocator out-of-memory during channel sync.");
-    //     return device_status::OUT_OF_MEMORY;
-    // }
-    // char *response = response_result.ptr;
-    // response[0] = '\0';
+    linear_scope scope(this->allocator);
 
-    char response[65536] = {0};
-    requester_status req_get_channels_status = this->requester.get(url, headers, response, sizeof(response));
+    allocator_result<char> response_result = this->allocator.allocate<char>(RESPONSE_SIZE);
+    if (response_result.status != allocator_status::SUCCESS) {
+        this->_console_print("ERR: Allocator out-of-memory during channel sync.");
+        return device_status::OUT_OF_MEMORY;
+    }
+    char *response = response_result.ptr;
+    response[0] = '\0';
+
+    requester_status req_get_channels_status = this->requester.get(url, headers, response, RESPONSE_SIZE);
     if (req_get_channels_status != requester_status::SUCCESS) {
         this->_console_print("ERR: HTTP request failed to fetch channels.");
         return device_status::NETWORK_ERROR;
@@ -592,7 +608,6 @@ device_status device::_restart_messenger(void) noexcept {
 device_status device::_create_p4_ticket(void) noexcept {
     const char *pass = std::getenv("PASS");
     if (pass == nullptr || std::strlen(pass) == 0) {
-        // std::cout << "ERR: Missing P4 password." << std::endl;
         this->_console_print("ERR: Missing P4 password.");
         return device_status::MISSING_PASS;
     }
@@ -618,13 +633,8 @@ device_status device::_create_p4_ticket(void) noexcept {
 #endif
 
     if (exit_code != 0) {
-        // std::cout << "WARN: P4 login failed." << std::endl;
-        this->_console_print("WARN: P4 login failed.");
         return device_status::READ_ERROR;
     }
-
-    // std::cout << "INFO: P4 authorized." << std::endl;
-    this->_console_print("INFO: P4 authorized.");
 
     return device_status::SUCCESS;
 }
@@ -700,11 +710,11 @@ device_status device::_check_p4_commits(const u32 depot_id) noexcept {
     if (cmd_p4_desc_pipe == nullptr) {
         return device_status::READ_ERROR;
     }
-
-    linear_scope scope(this->allocator);
     
     constexpr u32 CONTENT_SIZE = 1024U;
     constexpr u32 MESSAGE_SIZE = 1536U;
+
+    linear_scope scope(this->allocator);
 
     allocator_result<char> content_alloc_result = this->allocator.allocate<char>(CONTENT_SIZE);
     allocator_result<char> message_alloc_result = this->allocator.allocate<char>(MESSAGE_SIZE);
@@ -719,8 +729,7 @@ device_status device::_check_p4_commits(const u32 depot_id) noexcept {
 
     char *content = content_alloc_result.ptr;
     char *message = message_alloc_result.ptr;
-    content[0] = '\0';
-    message[0] = '\0';
+    content[0] = '\0'; message[0] = '\0';
 
     char line[256];
     u32 position = 0;
@@ -789,6 +798,7 @@ device_status device::_restore_p4_depots(void) noexcept {
 
     this->is_p4_authed = 1U;
     this->last_p4_login = chrono::steady_clock::now();
+    this->_console_print("INFO: P4 authorized.");
 
     u32 restored_depots = 0U;
     for (u32 i = 0U; i < this->depots.counter; i++) {

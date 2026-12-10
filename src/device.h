@@ -29,7 +29,8 @@ enum class command_opcode : u8 {
     PRINT_CHANNELS,
     RELOAD_CONFIG,
     RESTORE_DEPOTS,
-    SHUTDOWN,
+    PRINT_HELP,
+    HALT,
     MAX_OPCODES
 };
 
@@ -106,6 +107,7 @@ private:
     void _exec_print_channels(const command &command) noexcept;
     void _exec_reload_config(const command &command) noexcept;
     void _exec_restore_depots(const command &command) noexcept;
+    void _exec_help(const command &command) noexcept;
     void _exec_exit(const command &command) noexcept;
 
     void _process_console_cmds(void) noexcept;
