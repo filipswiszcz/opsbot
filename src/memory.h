@@ -17,7 +17,7 @@ struct allocator_result {
 
 template<u32 CAPACITY>
 class linear_allocator final {
-    static_assert(CAPACITY >= 0U, "Allocator capacity must be greater than zero.");
+    static_assert(CAPACITY > 0U, "Allocator capacity must be greater than zero.");
 public:
     linear_allocator() noexcept = default;
     linear_allocator(const linear_allocator&) = delete;
