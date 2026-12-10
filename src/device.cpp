@@ -157,7 +157,13 @@ void device::tick(void) noexcept {
 
         auto p4_restore_depots_elapsed = chrono::duration_cast<chrono::minutes>(clock_now - this->last_depots_restore).count();
         if (p4_restore_depots_elapsed >= PERFORCE_RESTORE_DEPOTS_INTERVAL) {
-            (void) this->_restore_p4_depots();
+            switch (device_status dev_restore_depots_status = this->_restore_p4_depots()) {
+                case device_status::SUCCESS:
+                    break;
+                case device_status::AUTH_ERROR:
+                    this->_console_print("WARN: Perforce auth failed.");
+                    break;
+            }
             this->last_depots_restore = clock_now;
         }
 
@@ -269,7 +275,13 @@ void device::_exec_reload_config(const command &command) noexcept {
 
 void device::_exec_restore_depots(const command &command) noexcept {
     (void) command;
-    (void) this->_restore_p4_depots();
+    switch (device_status dev_restore_depots_status = this->_restore_p4_depots()) {
+        case device_status::SUCCESS:
+            break;
+        case device_status::AUTH_ERROR:
+            this->_console_print("WARN: Perforce auth failed.");
+            break;
+    }
     this->last_depots_restore = chrono::steady_clock::now();
 }
 
@@ -332,7 +344,7 @@ void device::_console_tick(void) noexcept {
                     command.opcode = command_opcode::NONE;
                     command.data = 0;
 
-                    if (std::strcmp(input, "status") == 0) {
+                    if (std::strcmp(input, "system") == 0) {
                         command.opcode = command_opcode::PRINT_STATUS;
                     } else if (std::strcmp(input, "channels") == 0) {
                         command.opcode = command_opcode::PRINT_CHANNELS;
@@ -408,7 +420,7 @@ device_status device::_load_state() noexcept {
             depots_copy.channels[idx][sizeof(depots_copy.channels[0]) - 1U] = '\0';
             depots_copy.commit_ids[idx] = commit_id;
             depots_copy.changelog_ids[idx] = (parsed == 4) ? changelog_id : 0;
-            depots_copy.is_active[idx] = 1U;
+            depots_copy.is_active[idx] = (this->is_p4_authed ? 1U : 0U);
             depots_copy.counter++;
         } else {
             malformed_lines++;
@@ -806,17 +818,21 @@ device_status device::_restore_p4_depots(void) noexcept {
     }
 
     if (inactive_depots == 0U) {
+        this->_console_print("INFO: All depots are active.");
         return device_status::SUCCESS;
     }
 
-    if (this->_create_p4_ticket() != device_status::SUCCESS) {
-        this->is_p4_authed = 0U;
-        return device_status::NETWORK_ERROR;
+    switch (device_status dev_create_ticket_status = this->_create_p4_ticket()) {
+        case device_status::SUCCESS:
+            break;
+        case device_status::READ_ERROR:
+            this->is_p4_authed = 0U;
+            return device_status::AUTH_ERROR;
     }
 
     this->is_p4_authed = 1U;
     this->last_p4_login = chrono::steady_clock::now();
-    this->_console_print("INFO: P4 authorized.");
+    // this->_console_print("INFO: P4 authorized.");
 
     u32 restored_depots = 0U;
     for (u32 i = 0U; i < this->depots.counter; i++) {
