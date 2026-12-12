@@ -249,7 +249,8 @@ void device::_exec_print_depots(const command &command) noexcept {
             << ", channel=" << this->depots.channels[i]
             << ", commit_id=" << this->depots.commit_ids[i]
             << ", changelog id=" << this->depots.changelog_ids[i]
-            << ", active=" << (this->depots.is_active[i] ? "yes\n" : "no\n");
+            << ", active=" << (this->depots.is_active[i] ? "yes" : "no")
+            << ", size=" << (this->_get_depot_size(this->depots.paths[i])) << "\n";
     }
     std::cout << "\ndevice >> " << std::flush;
 }
@@ -857,13 +858,56 @@ device_status device::_restore_p4_depots(void) noexcept {
     return device_status::SUCCESS;
 }
 
+u32 device::_get_depot_size(const char *depot) noexcept {
+    if (depot == nullptr || !this->is_p4_authed) {
+        return 0;
+    }
+
+    char command[128];
+    std::snprintf(command, sizeof(command), "p4 sizes -as %s", depot);
+
+    FILE *pipe;
+#ifdef _WIN32
+    pipe = _popen(command, "r");
+#else
+    pipe = popen(command, "r");
+#endif
+
+    if (pipe == nullptr) {
+        return 0;
+    }
+
+    u32 size = 0U;
+
+    char output[256] = {0};
+    while (std::fgets(output, sizeof(output), pipe) != nullptr) {
+        if (std::strncmp(output, depot, (sizeof(depot) - 1)) != 0) continue;
+        else {
+            (void) std::sscanf(output, "%*s %*d files %d bytes", &size);
+            break;
+        }
+    }
+
+#ifdef _WIN32
+    _pclose(pipe);
+#else
+    pclose(pipe);
+#endif
+
+    return size;
+}
+
 i32 main(void) {
+    // (void) std::setvbuf(stdout, nullptr, _IONBF, 0U);
+
     static device device;
     device_status dev_init_status = device.initialize();
     if (dev_init_status != device_status::SUCCESS) {
         return 1;
     }
+
     device.tick();
     device.terminate();
+    
     return 0;
 }
