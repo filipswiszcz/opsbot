@@ -245,12 +245,22 @@ void device::_exec_print_depots(const command &command) noexcept {
     std::lock_guard<std::mutex> lock(this->console.lock);
     std::cout << "\n\r\033[2KDepots:\n";
     for (u32 i = 0U; i < this->depots.counter; i++) {
+        u32 size = this->_get_depot_size(this->depots.paths[i]);
+        char content[64];
+        if (size >= MiB) {
+            (void) std::snprintf(content, sizeof(content), "%.2f MiB", (static_cast<f64>(size) / MiB));
+        } else if (size >= KiB) {
+            (void) std::snprintf(content, sizeof(content), "%.2f KiB", (static_cast<f64>(size) / KiB));
+        } else {
+            (void) std::snprintf(content, sizeof(content), "%u bytes", size);
+        }
+
         std::cout << " depot=" << this->depots.paths[i]
             << ", channel=" << this->depots.channels[i]
             << ", commit_id=" << this->depots.commit_ids[i]
-            << ", changelog id=" << this->depots.changelog_ids[i]
+            << ", changelog_id=" << this->depots.changelog_ids[i]
             << ", active=" << (this->depots.is_active[i] ? "yes" : "no")
-            << ", size=" << (this->_get_depot_size(this->depots.paths[i])) << "\n";
+            << ", size=" << content << "\n";
     }
     std::cout << "\ndevice >> " << std::flush;
 }
