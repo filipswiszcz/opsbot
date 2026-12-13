@@ -246,8 +246,11 @@ void device::_exec_print_depots(const command &command) noexcept {
     std::cout << "\n\r\033[2KDepots:\n";
     for (u32 i = 0U; i < this->depots.counter; i++) {
         u32 size = this->_get_depot_size(this->depots.paths[i]);
+        
         char content[64];
-        if (size >= MiB) {
+        if (size >= GiB) {
+            (void) std::snprintf(content, sizeof(content), "%.2f GiB", (static_cast<f64>(size) / GiB));
+        } else if (size >= MiB) {
             (void) std::snprintf(content, sizeof(content), "%.2f MiB", (static_cast<f64>(size) / MiB));
         } else if (size >= KiB) {
             (void) std::snprintf(content, sizeof(content), "%.2f KiB", (static_cast<f64>(size) / KiB));
