@@ -7,6 +7,8 @@
 #define DISCORD_API_URL "https://discord.com/api/v10/"
 #define DISCORD_MAX_CHANNELS 64
 
+#define GOOGLE_API_URL ""
+
 #define PERFORCE_MAX_DEPOTS 16
 
 typedef float f32;
@@ -25,6 +27,21 @@ static_assert(sizeof(f64) == 8, "Double must be exactly 8 bytes");
 
 static constexpr u32 KiB = 1024;
 static constexpr u32 MiB = 1024 * 1024;
+static constexpr u32 GiB = 1024 * 1024 * 1024;
+
+enum class depot_flag : u8;
+
+constexpr u8 has_flag(const u8 flags, const depot_flag flag) noexcept {
+    return ((flags & static_cast<u8>(flag)) != 0) ? 1U : 0U;
+}
+
+constexpr void set_flag(const u8 &flags, const depot_flag flag) noexcept {
+    flags |= static_cast<u8>(flag);
+}
+
+constexpr void unset_flag(const u8 &flags, const depot_flag flag) noexcept {
+    flags &= static_cast<u8>(~static_cast<u8>(flag));
+}
 
 static const char *find_json_object_end(const char *pos) noexcept {
     u8 has_quotes = 0, is_escaped = 0;
