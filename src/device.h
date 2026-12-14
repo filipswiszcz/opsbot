@@ -41,6 +41,13 @@ struct command {
     u32 data;
 };
 
+enum class depot_flag : u8 {
+    NONE          = 0U,
+    ACTIVE        = 1U << 0,
+    NEEDS_BACKUP  = 1U << 1,
+    BACKING_UP    = 1U << 2
+};
+
 // make device/messenger configurable/restartable (+console)
 // change sizes of eg token[128], channel_name[101]
 
@@ -75,8 +82,11 @@ private:
         char channels[PERFORCE_MAX_DEPOTS][101];
         i32 commit_ids[PERFORCE_MAX_DEPOTS];
         i32 changelog_ids[PERFORCE_MAX_DEPOTS];
-        u8 is_active[PERFORCE_MAX_DEPOTS];
+        i32 backup_ids[PERFORCE_MAX_DEPOTS];
+        u8 flags[PERFORCE_MAX_DEPOTS];
+        // u8 is_active[PERFORCE_MAX_DEPOTS];
         u32 counter;
+        std::mutex lock;
     } depots;
 
     static_assert(((65536U + sizeof(channels) + 128U) <= DEVICE_ALLOCATOR_CAPACITY), 
@@ -129,8 +139,10 @@ private:
     [[nodiscard]] device_status _create_p4_ticket(void) noexcept;
     [[nodiscard]] device_status _check_p4_commits(const u32 depot_id) noexcept;
     [[nodiscard]] device_status _restore_p4_depots(void) noexcept;
+    [[nodiscard]] device_status _backup_p4_depots(void) noexcept;
+    [[nodiscard]] u32 _get_p4_depot_size(const char *depot) noexcept;
 
-    [[nodiscard]] u32 _get_depot_size(const char *depot) noexcept;
+
 };
 
 #endif // !HOR_DEVICE_H

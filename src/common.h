@@ -35,11 +35,11 @@ constexpr u8 has_flag(const u8 flags, const depot_flag flag) noexcept {
     return ((flags & static_cast<u8>(flag)) != 0) ? 1U : 0U;
 }
 
-constexpr void set_flag(const u8 &flags, const depot_flag flag) noexcept {
+constexpr void set_flag(u8 &flags, const depot_flag flag) noexcept {
     flags |= static_cast<u8>(flag);
 }
 
-constexpr void unset_flag(const u8 &flags, const depot_flag flag) noexcept {
+constexpr void unset_flag(u8 &flags, const depot_flag flag) noexcept {
     flags &= static_cast<u8>(~static_cast<u8>(flag));
 }
 
