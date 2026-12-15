@@ -446,22 +446,21 @@ device_status device::_load_state() noexcept {
 
         char path[128] = {0};
         char channel[101] = {0};
-        i32 commit_id = 0;
-        i32 changelog_id = 0;
+        i32 commit_id = 0, changelog_id = 0, backup_id = 0;
 
-        const i32 parsed = std::sscanf(cursor, "depot=%127[^,],%100[^,],%d,%d", path, channel, &commit_id, &changelog_id);
-        if (parsed == 3 || parsed == 4) {
-            const u32 idx = depots_copy.counter;
-            std::strncpy(depots_copy.paths[idx], path, sizeof(depots_copy.paths[0]) - 1U);
-            depots_copy.paths[idx][sizeof(depots_copy.paths[0]) - 1U] = '\0';
-            std::strncpy(depots_copy.channels[idx], channel, sizeof(depots_copy.channels[0]) - 1U);
-            depots_copy.channels[idx][sizeof(depots_copy.channels[0]) - 1U] = '\0';
-            depots_copy.commit_ids[idx] = commit_id;
-            depots_copy.changelog_ids[idx] = (parsed == 4) ? changelog_id : 0;
-            // depots_copy.is_active[idx] = (this->is_p4_authed ? 1U : 0U);
-            depots_copy.flags[idx] = static_cast<u8>(depot_flag::NONE);
+        const i32 line = std::sscanf(cursor, "depot=%127[^,],%100[^,],%d,%d,%d", path, channel, &commit_id, &changelog_id, &backup_id);
+        if (line >= 3) {
+            const u32 id = depots_copy.counter;
+            std::strncpy(depots_copy.paths[id], path, sizeof(depots_copy.paths[0]) - 1U);
+            depots_copy.paths[id][sizeof(depots_copy.paths[0]) - 1U] = '\0';
+            std::strncpy(depots_copy.channels[id], channel, sizeof(depots_copy.channels[0]) - 1U);
+            depots_copy.channels[id][sizeof(depots_copy.channels[0]) - 1U] = '\0';
+            depots_copy.commit_ids[id] = commit_id;
+            depots_copy.changelog_ids[id] = (line >= 4) ? changelog_id : 0;
+            depots_copy.backup_ids[id] = (line == 5) ? backup_id : 0;
+            depots_copy.flags[id] = static_cast<u8>(depot_flag::NONE);
             if (this->is_p4_authed) {
-                set_flag(depots_copy.flags[idx], depot_flag::ACTIVE);
+                set_flag(depots_copy.flags[id], depot_flag::ACTIVE);
             }
             depots_copy.counter++;
         } else {
@@ -496,11 +495,12 @@ device_status device::_save_state(void) noexcept {
     }
 
     for (u32 i = 0; i < this->depots.counter; i++) {
-        std::fprintf(file, "depot=%s,%s,%d,%d\n", 
+        std::fprintf(file, "depot=%s,%s,%d,%d,%d\n", 
             this->depots.paths[i], 
             this->depots.channels[i], 
             this->depots.commit_ids[i],
-            this->depots.changelog_ids[i]
+            this->depots.changelog_ids[i],
+            this->depots.backup_ids[i]
         );
     }
 
