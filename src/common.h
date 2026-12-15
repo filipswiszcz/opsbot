@@ -18,9 +18,9 @@ typedef uint64_t u64;
 static_assert(sizeof(f32) == 4, "Float must be exactly 4 bytes");
 static_assert(sizeof(f64) == 8, "Double must be exactly 8 bytes");
 
-static constexpr u32 KiB = 1024;
-static constexpr u32 MiB = 1024 * 1024;
-static constexpr u32 GiB = 1024 * 1024 * 1024;
+static constexpr u64 KiB = 1024ULL;
+static constexpr u64 MiB = 1024ULL * 1024ULL;
+static constexpr u64 GiB = 1024ULL * 1024ULL * 1024ULL;
 
 inline constexpr char DISCORD_API_URL[] = "https://discord.com/api/v10/";
 inline constexpr u32 DISCORD_MAX_CHANNELS = 64U;
@@ -46,7 +46,7 @@ constexpr void unset_flag(u8 &flags, const depot_flag flag) noexcept {
     flags &= static_cast<u8>(~static_cast<u8>(flag));
 }
 
-static const char *find_json_object_end(const char *pos) noexcept {
+inline const char *find_json_object_end(const char *pos) noexcept {
     u8 has_quotes = 0, is_escaped = 0;
     i32 depth = 1;
 

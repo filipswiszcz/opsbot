@@ -263,7 +263,7 @@ void device::_exec_print_depots(const command &command) noexcept {
     std::lock_guard<std::mutex> lock(this->console.lock);
     std::cout << "\n\r\033[2KDepots:\n";
     for (u32 i = 0U; i < this->depots.counter; i++) {
-        u32 size = this->_get_p4_depot_size(this->depots.paths[i]);
+        u64 size = this->_get_p4_depot_size(this->depots.paths[i]);
         
         char content[64];
         if (size >= GiB) {
@@ -273,7 +273,7 @@ void device::_exec_print_depots(const command &command) noexcept {
         } else if (size >= KiB) {
             (void) std::snprintf(content, sizeof(content), "%.2f KiB", (static_cast<f64>(size) / KiB));
         } else {
-            (void) std::snprintf(content, sizeof(content), "%u bytes", size);
+            (void) std::snprintf(content, sizeof(content), "%llu bytes", size);
         }
 
         u8 is_active = 0U;
@@ -934,28 +934,26 @@ u32 device::_get_p4_depot_size(const char *depot) noexcept {
 #else
     pipe = popen(command, "r");
 #endif
-
     if (pipe == nullptr) {
         return 0;
     }
 
-    u32 size = 0U;
-
+    u64 size = 0ULL;
+    size_t len = std::strlen(depot);
     char output[256] = {0};
     while (std::fgets(output, sizeof(output), pipe) != nullptr) {
-        if (std::strncmp(output, depot, (sizeof(depot) - 1)) != 0) continue;
-        else {
-            (void) std::sscanf(output, "%*s %*d files %d bytes", &size);
+        if (std::strncmp(output, depot, len) != 0) {
+            continue;
+        } else {
+            (void) std::sscanf(output, "%*s %*d files %llu bytes", &size);
             break;
         }
     }
-
 #ifdef _WIN32
     _pclose(pipe);
 #else
     pclose(pipe);
 #endif
-
     return size;
 }
 

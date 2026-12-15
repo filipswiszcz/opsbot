@@ -86,7 +86,7 @@ private:
         u8 flags[PERFORCE_MAX_DEPOTS];
         // u8 is_active[PERFORCE_MAX_DEPOTS];
         u32 counter;
-        std::mutex lock;
+        std::mutex lock; // i think i have to move it elsewhere
     } depots;
 
     static_assert(((65536U + sizeof(channels) + 128U) <= DEVICE_ALLOCATOR_CAPACITY), 
