@@ -4,13 +4,6 @@
 #include <cstdint>
 #include <cstddef>
 
-#define DISCORD_API_URL "https://discord.com/api/v10/"
-#define DISCORD_MAX_CHANNELS 64
-
-#define GOOGLE_API_URL ""
-
-#define PERFORCE_MAX_DEPOTS 16
-
 typedef float f32;
 typedef double f64;
 typedef int8_t i8;
@@ -28,6 +21,16 @@ static_assert(sizeof(f64) == 8, "Double must be exactly 8 bytes");
 static constexpr u32 KiB = 1024;
 static constexpr u32 MiB = 1024 * 1024;
 static constexpr u32 GiB = 1024 * 1024 * 1024;
+
+inline constexpr char DISCORD_API_URL[] = "https://discord.com/api/v10/";
+inline constexpr u32 DISCORD_MAX_CHANNELS = 64U;
+
+inline constexpr char GOOGLE_OAUTH_URL[] = "https://oauth2.googleapis.com/token";
+inline constexpr char GOOGLE_DRIVE_UPLOAD_URL[] = "https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable";
+inline constexpr u32 GOOGLE_MAX_PATH_LENGTH = 256U;
+inline constexpr u32 GOOGLE_UPLOAD_CHUNK_SIZE = (256U * KiB);
+
+inline constexpr u32 PERFORCE_MAX_DEPOTS = 16U;
 
 enum class depot_flag : u8;
 
