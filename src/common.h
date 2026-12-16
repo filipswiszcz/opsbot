@@ -4,11 +4,6 @@
 #include <cstdint>
 #include <cstddef>
 
-#define DISCORD_API_URL "https://discord.com/api/v10/"
-#define DISCORD_MAX_CHANNELS 64
-
-#define PERFORCE_MAX_DEPOTS 16
-
 typedef float f32;
 typedef double f64;
 typedef int8_t i8;
@@ -23,7 +18,35 @@ typedef uint64_t u64;
 static_assert(sizeof(f32) == 4, "Float must be exactly 4 bytes");
 static_assert(sizeof(f64) == 8, "Double must be exactly 8 bytes");
 
-static const char *find_json_object_end(const char *pos) noexcept {
+static constexpr u64 KiB = 1024ULL;
+static constexpr u64 MiB = 1024ULL * 1024ULL;
+static constexpr u64 GiB = 1024ULL * 1024ULL * 1024ULL;
+
+inline constexpr char DISCORD_API_URL[] = "https://discord.com/api/v10/";
+inline constexpr u32 DISCORD_MAX_CHANNELS = 64U;
+
+inline constexpr char GOOGLE_OAUTH_URL[] = "https://oauth2.googleapis.com/token";
+inline constexpr char GOOGLE_DRIVE_UPLOAD_URL[] = "https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable";
+inline constexpr u32 GOOGLE_MAX_PATH_LENGTH = 256U;
+inline constexpr u32 GOOGLE_UPLOAD_CHUNK_SIZE = (256U * KiB);
+
+inline constexpr u32 PERFORCE_MAX_DEPOTS = 16U;
+
+enum class depot_flag : u8;
+
+constexpr u8 has_flag(const u8 flags, const depot_flag flag) noexcept {
+    return ((flags & static_cast<u8>(flag)) != 0) ? 1U : 0U;
+}
+
+constexpr void set_flag(u8 &flags, const depot_flag flag) noexcept {
+    flags |= static_cast<u8>(flag);
+}
+
+constexpr void unset_flag(u8 &flags, const depot_flag flag) noexcept {
+    flags &= static_cast<u8>(~static_cast<u8>(flag));
+}
+
+inline const char *find_json_object_end(const char *pos) noexcept {
     u8 has_quotes = 0, is_escaped = 0;
     i32 depth = 1;
 

@@ -18,6 +18,7 @@ enum class device_status : u8 {
     WRITE_ERROR,
     NETWORK_ERROR,
     OUT_OF_MEMORY,
+    AUTH_ERROR,
     MISSING_TOKEN,
     MISSING_PASS,
     MISSING_GUILD
@@ -27,15 +28,24 @@ enum class command_opcode : u8 {
     NONE = 0,
     PRINT_STATUS,
     PRINT_CHANNELS,
+    PRINT_DEPOTS,
     RELOAD_CONFIG,
     RESTORE_DEPOTS,
-    SHUTDOWN,
+    PRINT_HELP,
+    HALT,
     MAX_OPCODES
 };
 
 struct command {
     command_opcode opcode;
     u32 data;
+};
+
+enum class depot_flag : u8 {
+    NONE          = 0U,
+    ACTIVE        = 1U << 0,
+    NEEDS_BACKUP  = 1U << 1,
+    BACKING_UP    = 1U << 2
 };
 
 // make device/messenger configurable/restartable (+console)
@@ -72,12 +82,15 @@ private:
         char channels[PERFORCE_MAX_DEPOTS][101];
         i32 commit_ids[PERFORCE_MAX_DEPOTS];
         i32 changelog_ids[PERFORCE_MAX_DEPOTS];
-        u8 is_active[PERFORCE_MAX_DEPOTS];
+        i32 backup_ids[PERFORCE_MAX_DEPOTS];
+        u8 flags[PERFORCE_MAX_DEPOTS];
+        // u8 is_active[PERFORCE_MAX_DEPOTS];
         u32 counter;
+        std::mutex lock; // i think i have to move it elsewhere
     } depots;
 
     static_assert(((65536U + sizeof(channels) + 128U) <= DEVICE_ALLOCATOR_CAPACITY), 
-        "Device scratch capacity is too small for channel sync.");
+        "Device allocator capacity is too small for channel sync.");
     
     linear_allocator<DEVICE_ALLOCATOR_CAPACITY> allocator;
 
@@ -104,8 +117,10 @@ private:
 
     void _exec_print_status(const command &command) noexcept;
     void _exec_print_channels(const command &command) noexcept;
+    void _exec_print_depots(const command &command) noexcept;
     void _exec_reload_config(const command &command) noexcept;
     void _exec_restore_depots(const command &command) noexcept;
+    void _exec_help(const command &command) noexcept;
     void _exec_exit(const command &command) noexcept;
 
     void _process_console_cmds(void) noexcept;
@@ -124,6 +139,10 @@ private:
     [[nodiscard]] device_status _create_p4_ticket(void) noexcept;
     [[nodiscard]] device_status _check_p4_commits(const u32 depot_id) noexcept;
     [[nodiscard]] device_status _restore_p4_depots(void) noexcept;
+    [[nodiscard]] device_status _backup_p4_depots(void) noexcept;
+    [[nodiscard]] u32 _get_p4_depot_size(const char *depot) noexcept;
+
+
 };
 
 #endif // !HOR_DEVICE_H
