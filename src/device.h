@@ -83,6 +83,10 @@ private:
         std::mutex lock;
     } console;
 
+    static_assert(std::is_trivially_copyable_v<channels_table>, 
+        "channel_table must be trivially copyable.");
+    static_assert(std::is_trivially_copyable_v<depots_table>, 
+        "depots_table must be trivially copyable.");
     static_assert(((65536U + sizeof(channels_table) + 128U) <= DEVICE_ALLOCATOR_CAPACITY), 
         "Device allocator capacity is too small for channel sync.");
 
