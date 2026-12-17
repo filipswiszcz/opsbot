@@ -145,7 +145,7 @@ void device::tick(void) noexcept {
                 
                 u8 is_active = 0U;
                 {
-                    std::lock_guard<std::mutex> lock(this->depots.lock);
+                    std::lock_guard<std::mutex> lock(this->lock);
                     is_active = has_flag(this->depots.flags[i], static_cast<u8>(depot_flag::ACTIVE));
                 }
 
@@ -155,7 +155,7 @@ void device::tick(void) noexcept {
                     if (dev_check_commits_status != device_status::SUCCESS) {
                         // this->depots.is_active[i] = 0;
                         {
-                            std::lock_guard<std::mutex> lock(this->depots.lock);
+                            std::lock_guard<std::mutex> lock(this->lock);
                             unset_flag(this->depots.flags[i], static_cast<u8>(depot_flag::ACTIVE));
                         }
                         char message[256];
@@ -224,7 +224,7 @@ void device::_exec_print_status(const command &command) noexcept {
     for (u32 i = 0U; i < this->depots.counter; i++) {
         u8 is_active = 0U;
         {
-            std::lock_guard<std::mutex> lock(this->depots.lock);
+            std::lock_guard<std::mutex> lock(this->lock);
             is_active = has_flag(this->depots.flags[i], static_cast<u8>(depot_flag::ACTIVE));
         }
         // if (this->depots.is_active[i] != 0U) {
@@ -278,7 +278,7 @@ void device::_exec_print_depots(const command &command) noexcept {
 
         u8 is_active = 0U;
         {
-            std::lock_guard<std::mutex> lock(this->depots.lock);
+            std::lock_guard<std::mutex> lock(this->lock);
             is_active = has_flag(this->depots.flags[i], static_cast<u8>(depot_flag::ACTIVE));
         }
 
@@ -481,7 +481,7 @@ device_status device::_load_state() noexcept {
     }
 
     {
-        std::lock_guard<std::mutex> lock(this->depots.lock);
+        std::lock_guard<std::mutex> lock(this->lock);
         std::memcpy(&this->depots, &depots_copy, sizeof(this->depots));
     }
 
@@ -851,7 +851,7 @@ device_status device::_check_p4_commits(const u32 depot_id) noexcept {
     this->depots.commit_ids[depot_id] = curr_commit_id;
     if (curr_commit_id > this->depots.backup_ids[depot_id]) {
         {
-            std::lock_guard<std::mutex> lock(this->depots.lock);
+            std::lock_guard<std::mutex> lock(this->lock);
             set_flag(this->depots.flags[depot_id], static_cast<u8>(depot_flag::NEEDS_BACKUP));
         }
     }
@@ -863,7 +863,7 @@ device_status device::_check_p4_commits(const u32 depot_id) noexcept {
 device_status device::_restore_p4_depots(void) noexcept {
     u32 inactive_depots = 0U;
     {
-        std::lock_guard<std::mutex> lock(this->depots.lock);
+        std::lock_guard<std::mutex> lock(this->lock);
         for (u32 i = 0U; i < this->depots.counter; i++) {
             // if (this->depots.is_active[i] == 0U) {
             if (!has_flag(this->depots.flags[i], static_cast<u8>(depot_flag::ACTIVE))) {
@@ -893,7 +893,7 @@ device_status device::_restore_p4_depots(void) noexcept {
     for (u32 i = 0U; i < this->depots.counter; i++) {
         u8 is_active = 0;
         {
-            std::lock_guard<std::mutex> lock(this->depots.lock);
+            std::lock_guard<std::mutex> lock(this->lock);
             is_active = has_flag(this->depots.flags[i], static_cast<u8>(depot_flag::ACTIVE));
         }
         // if (this->depots.is_active[i] != 0U) {
@@ -904,7 +904,7 @@ device_status device::_restore_p4_depots(void) noexcept {
         if (this->_check_p4_commits(i) == device_status::SUCCESS) {
             // this->depots.is_active[i] = 1U;
             {
-                std::lock_guard<std::mutex> lock(this->depots.lock);
+                std::lock_guard<std::mutex> lock(this->lock);
                 set_flag(this->depots.flags[i], static_cast<u8>(depot_flag::ACTIVE));
             }
             restored_depots++;
@@ -928,7 +928,7 @@ device_status device::_backup_p4_depots(void) noexcept {
     }
 
     {
-        std::lock_guard<std::mutex> lock(this->depots.lock);
+        std::lock_guard<std::mutex> lock(this->lock);
         for (u32 i = 0; i < this->depots.counter; i++) {
             if (!has_flag(this->depots.flags[i], static_cast<u8>(depot_flag::ACTIVE))
                 || !has_flag(this->depots.flags[i], static_cast<u8>(depot_flag::NEEDS_BACKUP))

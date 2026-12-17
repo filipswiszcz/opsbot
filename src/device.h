@@ -57,18 +57,8 @@ public:
     void tick(void) noexcept;
     void terminate(void) noexcept;
 private:
+    static constexpr u32 CACHE_LINE_SIZE = 64U;
     static constexpr u32 DEVICE_ALLOCATOR_CAPACITY = 131072U;
-
-    dispatcher dispatcher;
-    gateway gateway;
-    messenger messenger;
-    requester requester;
-
-    struct {
-        std::thread worker;
-        lf_spsc_queue<command, 16> commands;
-        std::mutex lock;
-    } console;
 
     struct {
         char names[DISCORD_MAX_CHANNELS][101];
@@ -86,31 +76,40 @@ private:
         u8 flags[PERFORCE_MAX_DEPOTS];
         // u8 is_active[PERFORCE_MAX_DEPOTS];
         u32 counter;
-        std::mutex lock; // i think i have to move it elsewhere
     } depots;
+
+    struct {
+        std::thread worker;
+        lf_spsc_queue<command, 16> commands;
+        std::mutex lock;
+    } console;
 
     static_assert(((65536U + sizeof(channels) + 128U) <= DEVICE_ALLOCATOR_CAPACITY), 
         "Device allocator capacity is too small for channel sync.");
-    
+
+    alignas(CACHE_LINE_SIZE) chrono::steady_clock::time_point last_gateway_ping{};
+    chrono::steady_clock::time_point last_channels_sync{};
+    chrono::steady_clock::time_point last_p4_login{};
+    chrono::steady_clock::time_point last_p4_commits_check{};
+    chrono::steady_clock::time_point last_depots_restore{};
+
+    u8 is_gw_online{0U};
+    u8 is_mess_online{0U};
+    u8 is_p4_authed{0U};
+
+    alignas(CACHE_LINE_SIZE) std::atomic<u8> is_running{0U};
+    alignas(CACHE_LINE_SIZE) std::mutex lock;
+
+    dispatcher dispatcher;
+    gateway gateway;
+    messenger messenger;
+    requester requester;
+
     linear_allocator<DEVICE_ALLOCATOR_CAPACITY> allocator;
 
-    char token[128];
-
-    std::atomic<u8> is_running{0U};
-
-    u8 is_gw_online;
-    u8 is_mess_online;
-    u8 is_p4_authed;
-
-    chrono::steady_clock::time_point last_gateway_ping;
-    chrono::steady_clock::time_point last_channels_sync;
-
-    chrono::steady_clock::time_point last_p4_login;
-    chrono::steady_clock::time_point last_p4_commits_check;
-    chrono::steady_clock::time_point last_depots_restore;
+    char token[128]{};
 
     typedef void (device::*cmd_handler) (const command&) noexcept;
-
     static const cmd_handler cmd_dispatch_table[static_cast<u8>(command_opcode::MAX_OPCODES)];
 
     void _console_print(const char *message) noexcept;
@@ -124,7 +123,6 @@ private:
     void _exec_exit(const command &command) noexcept;
 
     void _process_console_cmds(void) noexcept;
-
     void _console_tick(void) noexcept;
 
     [[nodiscard]] device_status _load_state(void) noexcept;
@@ -137,12 +135,10 @@ private:
     [[nodiscard]] u64 _get_channel_id(const char *name) noexcept;
 
     [[nodiscard]] device_status _create_p4_ticket(void) noexcept;
+    [[nodiscard]] u32 _get_p4_depot_size(const char *depot) noexcept;
     [[nodiscard]] device_status _check_p4_commits(const u32 depot_id) noexcept;
     [[nodiscard]] device_status _restore_p4_depots(void) noexcept;
     [[nodiscard]] device_status _backup_p4_depots(void) noexcept;
-    [[nodiscard]] u32 _get_p4_depot_size(const char *depot) noexcept;
-
-
 };
 
 #endif // !HOR_DEVICE_H
