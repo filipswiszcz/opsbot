@@ -60,23 +60,22 @@ private:
     static constexpr u32 CACHE_LINE_SIZE = 64U;
     static constexpr u32 DEVICE_ALLOCATOR_CAPACITY = 131072U;
 
-    struct {
-        char names[DISCORD_MAX_CHANNELS][101];
+    struct channels_table {
         u64 ids[DISCORD_MAX_CHANNELS];
         u64 parent_ids[DISCORD_MAX_CHANNELS];
         u32 counter;
-    } channels;
+        char names[DISCORD_MAX_CHANNELS][101];
+    };
 
-    struct {
-        char paths[PERFORCE_MAX_DEPOTS][128];
-        char channels[PERFORCE_MAX_DEPOTS][101];
+    struct depots_table {
         i32 commit_ids[PERFORCE_MAX_DEPOTS];
         i32 changelog_ids[PERFORCE_MAX_DEPOTS];
         i32 backup_ids[PERFORCE_MAX_DEPOTS];
-        u8 flags[PERFORCE_MAX_DEPOTS];
-        // u8 is_active[PERFORCE_MAX_DEPOTS];
         u32 counter;
-    } depots;
+        u8 flags[PERFORCE_MAX_DEPOTS];
+        char paths[PERFORCE_MAX_DEPOTS][128];
+        char channels[PERFORCE_MAX_DEPOTS][101];
+    };
 
     struct {
         std::thread worker;
@@ -84,7 +83,7 @@ private:
         std::mutex lock;
     } console;
 
-    static_assert(((65536U + sizeof(channels) + 128U) <= DEVICE_ALLOCATOR_CAPACITY), 
+    static_assert(((65536U + sizeof(channels_table) + 128U) <= DEVICE_ALLOCATOR_CAPACITY), 
         "Device allocator capacity is too small for channel sync.");
 
     alignas(CACHE_LINE_SIZE) chrono::steady_clock::time_point last_gateway_ping{};
@@ -104,6 +103,9 @@ private:
     gateway gateway;
     messenger messenger;
     requester requester;
+
+    channels_table channels{};
+    depots_table depots{};
 
     linear_allocator<DEVICE_ALLOCATOR_CAPACITY> allocator;
 
