@@ -32,18 +32,16 @@ inline constexpr u32 GOOGLE_UPLOAD_CHUNK_SIZE = (256U * KiB);
 
 inline constexpr u32 PERFORCE_MAX_DEPOTS = 16U;
 
-enum class depot_flag : u8;
-
-constexpr u8 has_flag(const u8 flags, const depot_flag flag) noexcept {
-    return ((flags & static_cast<u8>(flag)) != 0) ? 1U : 0U;
+constexpr u8 has_flag(const u8 flags, const u8 flag) noexcept {
+    return ((flags & flag) != 0) ? 1U : 0U;
 }
 
-constexpr void set_flag(u8 &flags, const depot_flag flag) noexcept {
-    flags |= static_cast<u8>(flag);
+constexpr void set_flag(u8 &flags, const u8 flag) noexcept {
+    flags |= flag;
 }
 
-constexpr void unset_flag(u8 &flags, const depot_flag flag) noexcept {
-    flags &= static_cast<u8>(~static_cast<u8>(flag));
+constexpr void unset_flag(u8 &flags, const u8 flag) noexcept {
+    flags &= static_cast<u8>(~flag);
 }
 
 inline const char *find_json_object_end(const char *pos) noexcept {

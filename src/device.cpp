@@ -146,7 +146,7 @@ void device::tick(void) noexcept {
                 u8 is_active = 0U;
                 {
                     std::lock_guard<std::mutex> lock(this->depots.lock);
-                    is_active = has_flag(this->depots.flags[i], depot_flag::ACTIVE);
+                    is_active = has_flag(this->depots.flags[i], static_cast<u8>(depot_flag::ACTIVE));
                 }
 
                 // if (this->depots.is_active[i]) {
@@ -156,7 +156,7 @@ void device::tick(void) noexcept {
                         // this->depots.is_active[i] = 0;
                         {
                             std::lock_guard<std::mutex> lock(this->depots.lock);
-                            unset_flag(this->depots.flags[i], depot_flag::ACTIVE);
+                            unset_flag(this->depots.flags[i], static_cast<u8>(depot_flag::ACTIVE));
                         }
                         char message[256];
                         std::snprintf(message, sizeof(message), "WARN: Depot %s is unreachable or invalid. Disabling..", this->depots.paths[i]);
@@ -225,7 +225,7 @@ void device::_exec_print_status(const command &command) noexcept {
         u8 is_active = 0U;
         {
             std::lock_guard<std::mutex> lock(this->depots.lock);
-            is_active = has_flag(this->depots.flags[i], depot_flag::ACTIVE);
+            is_active = has_flag(this->depots.flags[i], static_cast<u8>(depot_flag::ACTIVE));
         }
         // if (this->depots.is_active[i] != 0U) {
         if (is_active) {
@@ -279,7 +279,7 @@ void device::_exec_print_depots(const command &command) noexcept {
         u8 is_active = 0U;
         {
             std::lock_guard<std::mutex> lock(this->depots.lock);
-            is_active = has_flag(this->depots.flags[i], depot_flag::ACTIVE);
+            is_active = has_flag(this->depots.flags[i], static_cast<u8>(depot_flag::ACTIVE));
         }
 
         std::cout << " depot=" << this->depots.paths[i]
@@ -456,11 +456,11 @@ device_status device::_load_state() noexcept {
             std::strncpy(depots_copy.channels[id], channel, sizeof(depots_copy.channels[0]) - 1U);
             depots_copy.channels[id][sizeof(depots_copy.channels[0]) - 1U] = '\0';
             depots_copy.commit_ids[id] = commit_id;
-            depots_copy.changelog_ids[id] = (line >= 4) ? changelog_id : 0;
+            depots_copy.changelog_ids[id] = (line >= 4) ? changelog_id : 0;  
             depots_copy.backup_ids[id] = (line == 5) ? backup_id : 0;
             depots_copy.flags[id] = static_cast<u8>(depot_flag::NONE);
             if (this->is_p4_authed) {
-                set_flag(depots_copy.flags[id], depot_flag::ACTIVE);
+                set_flag(depots_copy.flags[id], static_cast<u8>(depot_flag::ACTIVE));
             }
             depots_copy.counter++;
         } else {
@@ -849,6 +849,12 @@ device_status device::_check_p4_commits(const u32 depot_id) noexcept {
     }
 
     this->depots.commit_ids[depot_id] = curr_commit_id;
+    if (curr_commit_id > this->depots.backup_ids[depot_id]) {
+        {
+            std::lock_guard<std::mutex> lock(this->depots.lock);
+            set_flag(this->depots.flags[depot_id], static_cast<u8>(depot_flag::NEEDS_BACKUP));
+        }
+    }
     (void) this->_save_state();
 
     return device_status::SUCCESS;
@@ -860,7 +866,7 @@ device_status device::_restore_p4_depots(void) noexcept {
         std::lock_guard<std::mutex> lock(this->depots.lock);
         for (u32 i = 0U; i < this->depots.counter; i++) {
             // if (this->depots.is_active[i] == 0U) {
-            if (!has_flag(this->depots.flags[i], depot_flag::ACTIVE)) {
+            if (!has_flag(this->depots.flags[i], static_cast<u8>(depot_flag::ACTIVE))) {
                 inactive_depots++;
             }
         }
@@ -888,7 +894,7 @@ device_status device::_restore_p4_depots(void) noexcept {
         u8 is_active = 0;
         {
             std::lock_guard<std::mutex> lock(this->depots.lock);
-            is_active = has_flag(this->depots.flags[i], depot_flag::ACTIVE);
+            is_active = has_flag(this->depots.flags[i], static_cast<u8>(depot_flag::ACTIVE));
         }
         // if (this->depots.is_active[i] != 0U) {
         if (is_active) {
@@ -899,7 +905,7 @@ device_status device::_restore_p4_depots(void) noexcept {
             // this->depots.is_active[i] = 1U;
             {
                 std::lock_guard<std::mutex> lock(this->depots.lock);
-                set_flag(this->depots.flags[i], depot_flag::ACTIVE);
+                set_flag(this->depots.flags[i], static_cast<u8>(depot_flag::ACTIVE));
             }
             restored_depots++;
 
@@ -917,6 +923,23 @@ device_status device::_restore_p4_depots(void) noexcept {
 }
 
 device_status device::_backup_p4_depots(void) noexcept {
+    if (!this->is_p4_authed) {
+        return device_status::AUTH_ERROR;
+    }
+
+    {
+        std::lock_guard<std::mutex> lock(this->depots.lock);
+        for (u32 i = 0; i < this->depots.counter; i++) {
+            if (!has_flag(this->depots.flags[i], static_cast<u8>(depot_flag::ACTIVE))
+                || !has_flag(this->depots.flags[i], static_cast<u8>(depot_flag::NEEDS_BACKUP))
+                || has_flag(this->depots.flags[i], static_cast<u8>(depot_flag::BACKING_UP))) {
+                    continue;
+            }
+            
+            //,.
+        }
+    }
+
     return device_status::SUCCESS;
 }
 
