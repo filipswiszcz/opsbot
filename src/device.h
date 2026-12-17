@@ -59,12 +59,17 @@ public:
 private:
     static constexpr u32 CACHE_LINE_SIZE = 64U;
     static constexpr u32 DEVICE_ALLOCATOR_CAPACITY = 131072U;
+    static constexpr u32 CONSOLE_QUEUE_CAPACITY = 16U;
+    static constexpr u32 CHANNEL_NAME_CAPCITY = 101U;
+    static constexpr u32 CHANNEL_RESPONSE_CAPACITY = 65536U;
+    static constexpr u32 DEPOT_PATH_CAPACITY = 128U;
+    static constexpr u32 TOKEN_SIZE = 128U;
 
     struct channels_table {
         u64 ids[DISCORD_MAX_CHANNELS];
         u64 parent_ids[DISCORD_MAX_CHANNELS];
         u32 counter;
-        char names[DISCORD_MAX_CHANNELS][101];
+        char names[DISCORD_MAX_CHANNELS][CHANNEL_NAME_CAPCITY];
     };
 
     struct depots_table {
@@ -73,13 +78,13 @@ private:
         i32 backup_ids[PERFORCE_MAX_DEPOTS];
         u32 counter;
         u8 flags[PERFORCE_MAX_DEPOTS];
-        char paths[PERFORCE_MAX_DEPOTS][128];
-        char channels[PERFORCE_MAX_DEPOTS][101];
+        char paths[PERFORCE_MAX_DEPOTS][DEPOT_PATH_CAPACITY];
+        char channels[PERFORCE_MAX_DEPOTS][CHANNEL_NAME_CAPCITY];
     };
 
     struct {
         std::thread worker;
-        lf_spsc_queue<command, 16> commands;
+        lf_spsc_queue<command, CONSOLE_QUEUE_CAPACITY> commands;
         std::mutex lock;
     } console;
 
@@ -87,7 +92,7 @@ private:
         "channel_table must be trivially copyable.");
     static_assert(std::is_trivially_copyable_v<depots_table>, 
         "depots_table must be trivially copyable.");
-    static_assert(((65536U + sizeof(channels_table) + 128U) <= DEVICE_ALLOCATOR_CAPACITY), 
+    static_assert(((CHANNEL_RESPONSE_CAPACITY + sizeof(channels_table) + 128U) <= DEVICE_ALLOCATOR_CAPACITY), 
         "Device allocator capacity is too small for channel sync.");
 
     alignas(CACHE_LINE_SIZE) chrono::steady_clock::time_point last_gateway_ping{};
@@ -113,7 +118,7 @@ private:
 
     linear_allocator<DEVICE_ALLOCATOR_CAPACITY> allocator;
 
-    char token[128]{};
+    char token[TOKEN_SIZE]{};
 
     typedef void (device::*cmd_handler) (const command&) noexcept;
     static const cmd_handler cmd_dispatch_table[static_cast<u8>(command_opcode::MAX_OPCODES)];
