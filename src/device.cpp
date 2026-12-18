@@ -873,7 +873,6 @@ device_status device::_restore_p4_depots(void) noexcept {
     }
 
     if (inactive_depots == 0U) {
-        this->_console_print("INFO: All depots are active.");
         return device_status::SUCCESS;
     }
 
