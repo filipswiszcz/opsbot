@@ -14,7 +14,7 @@ class requester {
 public:
     [[nodiscard]] requester_status get(const char *url, const char *headers, char *response, u32 response_size) noexcept;
     [[nodiscard]] requester_status post(const char *url, const char *headers, const char *data, const u32 data_size) noexcept;
-    // [[nodiscard]] requester_status post(const char *url, const char *headers, const char *data, const u32 data_size, char *response, u32 response_size) noexcept; // merge with the above son
+    [[nodiscard]] requester_status post(const char *url, const char *headers, const char *data, const u32 data_size, char *response_headers, u32 response_headers_size, char *response_body, u32 response_body_size) noexcept; // merge with the above son
     // [[nodiscard]] requester_status put(const char *url, const char *headers, const char *data, const u32 data_size, char *reponse = nullptr, u32 response_size = 0U) noexcept;
     // [[nodiscard]] requester_status put (const char *url, const char *headers, FILE *file, const u32 file_size, char *response = nullptr, u32 response_size = 0U) noexcept;
 private:
@@ -28,11 +28,12 @@ private:
     static void _close_win32(win32_handles &handles) noexcept;
 
     [[nodiscard]] requester_status _open_win32(const char *url, const wchar_t *method, const u32 send_timeout, const u32 recv_timeout, win32_handles &handles) noexcept;
-    [[nodiscard]] requester_status _read_body_win32(void *request, char *response, u32 response_size) noexcept;
+    [[nodiscard]] requester_status _read_headers_win32(void *request, char *headers, u32 headers_size) noexcept;
+    [[nodiscard]] requester_status _read_body_win32(void *request, char *body, u32 body_size) noexcept;
 
     [[nodiscard]] requester_status _get_win32(const char *url, const char *headers, char *response, u32 response_size) noexcept;
     [[nodiscard]] requester_status _post_win32(const char *url, const char *headers, const char *data, const u32 data_size) noexcept;
-    // [[nodiscard]] requester_status _post_win32(const char *url, const char *headers, const char *data, const u32 data_size, char *response, u32 response_size) noexcept;
+    [[nodiscard]] requester_status _post_win32(const char *url, const char *headers, const char *data, const u32 data_size, char *response_headers, u32 response_headers_size, char *response_body, u32 response_body_size) noexcept;
     // [[nodiscard]] requester_status _put_win32(const char *url, const char *headers, const char *data, const u32 data_size, char *response, u32 response_size) noexcept;
     // [[nodiscard]] requester_status _put_win32(const char *url, const char *headers, FILE *file, const u32 file_size, char *response, u32 response_size) noexcept;
 #else

@@ -28,17 +28,17 @@ requester_status requester::post(const char *url, const char *headers, const cha
 #endif
 }
 
-// requester_status requester::post(const char *url, const char *headers, const char *data, const u32 data_size, char *response, u32 response_size) noexcept {
-//     if (url == nullptr || headers == nullptr || data == nullptr || data_size == 0) {
-//         return requester_status::HTTP_FAILED;
-//     }
+requester_status requester::post(const char *url, const char *headers, const char *data, const u32 data_size, char *response_headers, u32 response_headers_size, char *response_body, u32 response_body_size) noexcept {
+    if (url == nullptr || headers == nullptr || data == nullptr || data_size == 0) {
+        return requester_status::HTTP_FAILED;
+    }
 
-// #ifdef _WIN32
-//     return _post_win32(url, headers, data, data_size);
-// #else
-//     return _post_linux(url, headers, data, data_size);
-// #endif
-// }
+#ifdef _WIN32
+    return _post_win32(url, headers, data, data_size, response_headers, response_headers_size, response_body, response_body_size);
+#else
+    return _post_linux(url, headers, data, data_size);
+#endif
+}
 
 // requester_status requester::put(const char *url, const char *headers, const char *data, const u32 data_size, char *reponse, u32 response_size) noexcept {
 
@@ -69,21 +69,20 @@ void requester::_close_win32(win32_handles &handles) noexcept {
 requester_status requester::_open_win32(const char *url, const wchar_t *method, const u32 send_timeout, const u32 recv_timeout, win32_handles &handles) noexcept {
     handles = {};
 
-    wchar_t url_wide[2048]{};
-    const i32 url_len = MultiByteToWideChar(CP_UTF8, 0, url, -1, url_wide, static_cast<i32>(sizeof(url_wide) / sizeof(url_wide[0])));
-    if (url_len == 0) {
+    wchar_t url_utf16[2048]{};
+    if (MultiByteToWideChar(CP_UTF8, 0, url, -1, url_utf16, static_cast<i32>(sizeof(url_utf16) / sizeof(url_utf16[0]))) == 0) {
         return requester_status::HTTP_FAILED;
     }
 
-    wchar_t host[512]{}, url_path[2048]{};
-    URL_COMPONENTS url_parts{};
-    url_parts.dwStructSize = sizeof(url_parts);
-    url_parts.lpszHostName = host;
-    url_parts.dwHostNameLength = static_cast<DWORD>(sizeof(host) / sizeof(host[0]));
-    url_parts.lpszUrlPath = url_path;
-    url_parts.dwUrlPathLength = static_cast<DWORD>(sizeof(url_path) / sizeof(url_path[0]));
+    wchar_t host[512]{}, path[2048]{};
+    URL_COMPONENTS components{};
+    components.dwStructSize = sizeof(components);
+    components.lpszHostName = host;
+    components.dwHostNameLength = static_cast<DWORD>(sizeof(host) / sizeof(host[0]));
+    components.lpszUrlPath = path;
+    components.dwUrlPathLength = static_cast<DWORD>(sizeof(path) / sizeof(path[0]));
 
-    if (!WinHttpCrackUrl(url_wide, 0, 0, &url_parts) || url_parts.nScheme != INTERNET_SCHEME_HTTPS) {
+    if (!WinHttpCrackUrl(url_utf16, 0, 0, &components) || components.nScheme != INTERNET_SCHEME_HTTPS) {
         return requester_status::HTTP_FAILED;
     }
 
@@ -94,13 +93,13 @@ requester_status requester::_open_win32(const char *url, const wchar_t *method, 
 
     (void) WinHttpSetTimeouts(session, 10000, 10000, static_cast<i32>(send_timeout), static_cast<i32>(recv_timeout));
 
-    HINTERNET connection = WinHttpConnect(session, host, url_parts.nPort, 0);
+    HINTERNET connection = WinHttpConnect(session, host, components.nPort, 0);
     if (connection == nullptr) {
         (void) WinHttpCloseHandle(session);
         return requester_status::HTTP_FAILED;
     }
 
-    HINTERNET request = WinHttpOpenRequest(connection, method, url_path, nullptr, WINHTTP_NO_REFERER, WINHTTP_DEFAULT_ACCEPT_TYPES, WINHTTP_FLAG_SECURE);
+    HINTERNET request = WinHttpOpenRequest(connection, method, path, nullptr, WINHTTP_NO_REFERER, WINHTTP_DEFAULT_ACCEPT_TYPES, WINHTTP_FLAG_SECURE);
     if (request == nullptr) {
         (void) WinHttpCloseHandle(connection);
         (void) WinHttpCloseHandle(session);
@@ -114,7 +113,22 @@ requester_status requester::_open_win32(const char *url, const wchar_t *method, 
     return requester_status::SUCCESS;
 }
 
-requester_status requester::_read_body_win32(void *request, char *response, u32 response_size) noexcept {
+requester_status requester::_read_headers_win32(void *request, char *headers, u32 headers_size) noexcept {
+    wchar_t headers_utf16[4096]{};
+    DWORD size = sizeof(headers_utf16) - sizeof(wchar_t);
+    if (!WinHttpQueryHeaders(static_cast<HINTERNET>(request), WINHTTP_QUERY_RAW_HEADERS_CRLF, WINHTTP_HEADER_NAME_BY_INDEX, headers_utf16, &size, WINHTTP_NO_HEADER_INDEX)) {
+        return requester_status::HTTP_FAILED;
+    }
+
+    if (WideCharToMultiByte(CP_UTF8, 0, headers_utf16, -1, headers, static_cast<i32>(headers_size), nullptr, nullptr) == 0) {
+        headers[0] = '\0';
+        return requester_status::HTTP_FAILED;
+    }
+
+    return requester_status::SUCCESS;
+}
+
+requester_status requester::_read_body_win32(void *request, char *body, u32 body_size) noexcept {
     DWORD size = 0;
     u32 offset = 0;
     do {
@@ -127,25 +141,25 @@ requester_status requester::_read_body_win32(void *request, char *response, u32 
             break;
         }
 
-        if (offset + size >= response_size) {
+        if (offset + size >= body_size) {
             return requester_status::HTTP_FAILED;
         }
 
         DWORD data = 0;
-        if (!WinHttpReadData(static_cast<HINTERNET>(request), response + offset, size, &data)) {
+        if (!WinHttpReadData(static_cast<HINTERNET>(request), body + offset, size, &data)) {
             return requester_status::HTTP_FAILED;
         }
 
         offset += static_cast<u32>(data);
-        response[offset] = '\0';
+        body[offset] = '\0';
     } while (size > 0);
 
     return requester_status::SUCCESS;
 }
 
 requester_status requester::_get_win32(const char *url, const char *headers, char *response, u32 response_size) noexcept {
-    wchar_t headers_wide[256]{};
-    if (MultiByteToWideChar(CP_UTF8, 0, headers, -1, headers_wide, static_cast<i32>(sizeof(headers_wide) / sizeof(headers_wide[0]))) == 0) {
+    wchar_t headers_utf16[256]{};
+    if (MultiByteToWideChar(CP_UTF8, 0, headers, -1, headers_utf16, static_cast<i32>(sizeof(headers_utf16) / sizeof(headers_utf16[0]))) == 0) {
         return requester_status::HTTP_FAILED;
     }
 
@@ -155,7 +169,7 @@ requester_status requester::_get_win32(const char *url, const char *headers, cha
         return open_status;
     }    
 
-    const BOOL is_sent = WinHttpSendRequest(static_cast<HINTERNET>(handles.request), headers_wide, static_cast<DWORD>(-1L), WINHTTP_NO_REQUEST_DATA, 0, 0, 0);
+    const BOOL is_sent = WinHttpSendRequest(static_cast<HINTERNET>(handles.request), headers_utf16, static_cast<DWORD>(-1L), WINHTTP_NO_REQUEST_DATA, 0, 0, 0);
     if (!is_sent || !WinHttpReceiveResponse(static_cast<HINTERNET>(handles.request), nullptr)) {
         this->_close_win32(handles);
         return requester_status::HTTP_FAILED;
@@ -180,73 +194,75 @@ requester_status requester::_get_win32(const char *url, const char *headers, cha
 }
 
 requester_status requester::_post_win32(const char *url, const char *headers, const char *data, const u32 data_size) noexcept {
-    if (url == nullptr || headers == nullptr || data == nullptr || data_size == 0) {
+    wchar_t headers_utf16[256]{}; // should i use allocator here?
+    if (MultiByteToWideChar(CP_UTF8, 0, headers, -1, headers_utf16, static_cast<i32>(sizeof(headers_utf16) / sizeof(headers_utf16[0]))) == 0) {
         return requester_status::HTTP_FAILED;
     }
 
-    wchar_t url_wide[2048]{}, headers_wide[256]{};
-    const i32 url_len = MultiByteToWideChar(CP_UTF8, 0, url, -1, url_wide, static_cast<i32>(sizeof(url_wide) / sizeof(url_wide[0])));
-    if (url_len == 0) {
-        return requester_status::HTTP_FAILED;
-    }
+    win32_handles handles = {};
+    requester_status open_status = this->_open_win32(url, L"POST", 30000U, 30000U, handles);
+    if (open_status != requester_status::SUCCESS) {
+        return open_status;
+    }  
 
-    const i32 headers_len = MultiByteToWideChar(CP_UTF8, 0, headers, -1, headers_wide, static_cast<i32>(sizeof(headers_wide) / sizeof(headers_wide[0])));
-    if (headers_len == 0) {
-        return requester_status::HTTP_FAILED;
-    }
-
-    wchar_t host[512]{}, url_path[2048]{};
-    URL_COMPONENTS url_parts{};
-    url_parts.dwStructSize = sizeof(url_parts);
-    url_parts.lpszHostName = host;
-    url_parts.dwHostNameLength = static_cast<DWORD>(sizeof(host) / sizeof(host[0]));
-    url_parts.lpszUrlPath = url_path;
-    url_parts.dwUrlPathLength = static_cast<DWORD>(sizeof(url_path) / sizeof(url_path[0]));
-
-    if (!WinHttpCrackUrl(url_wide, 0, 0, &url_parts)) {
-        return requester_status::HTTP_FAILED;
-    }
-
-    if (url_parts.nScheme != INTERNET_SCHEME_HTTPS) {
-        return requester_status::HTTP_FAILED;
-    }
-
-    HINTERNET session = WinHttpOpen(L"HOR/1.0", WINHTTP_ACCESS_TYPE_DEFAULT_PROXY, WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0);
-    if (session == nullptr) {
-        return requester_status::INIT_FAILED;
-    }
-
-    HINTERNET connection = WinHttpConnect(session, host, url_parts.nPort, 0);
-    if (connection == nullptr) {
-        (void) WinHttpCloseHandle(session);
-        return requester_status::INIT_FAILED;
-    }
-
-    HINTERNET request = WinHttpOpenRequest(connection, L"POST", url_path, nullptr, WINHTTP_NO_REFERER, WINHTTP_DEFAULT_ACCEPT_TYPES, WINHTTP_FLAG_SECURE);
-    if (request == nullptr) {
-        (void) WinHttpCloseHandle(connection);
-        (void) WinHttpCloseHandle(session);
-        return requester_status::INIT_FAILED;
-    }
-
-    const BOOL is_sent = WinHttpSendRequest(request, headers_wide, static_cast<DWORD>(-1L), const_cast<char*>(data), data_size, data_size, 0);
-    if (!is_sent || !WinHttpReceiveResponse(request, nullptr)) {
-        (void) WinHttpCloseHandle(request);
-        (void) WinHttpCloseHandle(connection);
-        (void) WinHttpCloseHandle(session);
+    const BOOL is_sent = WinHttpSendRequest(static_cast<HINTERNET>(handles.request), headers_utf16, static_cast<DWORD>(-1L), const_cast<char*>(data), data_size, data_size, 0);
+    if (!is_sent || !WinHttpReceiveResponse(static_cast<HINTERNET>(handles.request), nullptr)) {
+        this->_close_win32(handles);
         return requester_status::HTTP_FAILED;
     }
 
     DWORD status_code = 0, status_size = sizeof(status_code);
-    const BOOL has_status = WinHttpQueryHeaders(request, WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER, WINHTTP_HEADER_NAME_BY_INDEX, &status_code, &status_size, WINHTTP_NO_HEADER_INDEX);
-
-    (void) WinHttpCloseHandle(request);
-    (void) WinHttpCloseHandle(connection);
-    (void) WinHttpCloseHandle(session);
-
+    const BOOL has_status = WinHttpQueryHeaders(static_cast<HINTERNET>(handles.request), WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER, WINHTTP_HEADER_NAME_BY_INDEX, &status_code, &status_size, WINHTTP_NO_HEADER_INDEX);
     if (!has_status || status_code < 200 || status_code >= 300) {
+        this->_close_win32(handles);
         return requester_status::HTTP_FAILED;
     }
+
+    //..
+
+    this->_close_win32(handles);
+
+    return requester_status::SUCCESS;
+}
+
+requester_status requester::_post_win32(const char *url, const char *headers, const char *data, const u32 data_size, char *response_headers, u32 response_headers_size, char *response_body, u32 response_body_size) noexcept {
+    wchar_t headers_utf16[256]{};
+    if (MultiByteToWideChar(CP_UTF8, 0, headers, -1, headers_utf16, static_cast<i32>(sizeof(headers_utf16) / sizeof(headers_utf16[0]))) == 0) {
+        return requester_status::HTTP_FAILED;
+    }
+
+    win32_handles handles = {};
+    requester_status open_status = this->_open_win32(url, L"POST", 30000U, 30000U, handles);
+    if (open_status != requester_status::SUCCESS) {
+        return open_status;
+    }  
+
+    const BOOL is_sent = WinHttpSendRequest(static_cast<HINTERNET>(handles.request), headers_utf16, static_cast<DWORD>(-1L), const_cast<char*>(data), data_size, data_size, 0);
+    if (!is_sent || !WinHttpReceiveResponse(static_cast<HINTERNET>(handles.request), nullptr)) {
+        this->_close_win32(handles);
+        return requester_status::HTTP_FAILED;
+    }
+
+    DWORD status_code = 0, status_size = sizeof(status_code);
+    const BOOL has_status = WinHttpQueryHeaders(static_cast<HINTERNET>(handles.request), WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER, WINHTTP_HEADER_NAME_BY_INDEX, &status_code, &status_size, WINHTTP_NO_HEADER_INDEX);
+    if (!has_status || status_code < 200 || status_code >= 300) {
+        this->_close_win32(handles);
+        return requester_status::HTTP_FAILED;
+    }
+
+    requester_status read_headers_status = this->_read_headers_win32(handles.request, response_headers, response_headers_size);
+    if (read_headers_status != requester_status::SUCCESS) {
+        this->_close_win32(handles);
+        return read_headers_status;
+    }
+
+    requester_status read_body_status = this->_read_body_win32(handles.request, response_body, response_body_size);
+    if (read_body_status != requester_status::SUCCESS) {
+        this->_close_win32(handles);
+        return read_body_status;
+    }
+
+    this->_close_win32(handles);
 
     return requester_status::SUCCESS;
 }
