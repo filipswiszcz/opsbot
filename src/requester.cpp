@@ -114,6 +114,35 @@ requester_status requester::_open_win32(const char *url, const wchar_t *method, 
     return requester_status::SUCCESS;
 }
 
+requester_status requester::_read_body_win32(void *request, char *response, u32 response_size) noexcept {
+    DWORD size = 0;
+    u32 offset = 0;
+    do {
+        size = 0;
+        if (!WinHttpQueryDataAvailable(static_cast<HINTERNET>(request), &size)) {
+            return requester_status::HTTP_FAILED;
+        }
+
+        if (size == 0) {
+            break;
+        }
+
+        if (offset + size >= response_size) {
+            return requester_status::HTTP_FAILED;
+        }
+
+        DWORD data = 0;
+        if (!WinHttpReadData(static_cast<HINTERNET>(request), response + offset, size, &data)) {
+            return requester_status::HTTP_FAILED;
+        }
+
+        offset += static_cast<u32>(data);
+        response[offset] = '\0';
+    } while (size > 0);
+
+    return requester_status::SUCCESS;
+}
+
 requester_status requester::_get_win32(const char *url, const char *headers, char *response, u32 response_size) noexcept {
     wchar_t headers_wide[256]{};
     if (MultiByteToWideChar(CP_UTF8, 0, headers, -1, headers_wide, static_cast<i32>(sizeof(headers_wide) / sizeof(headers_wide[0]))) == 0) {
@@ -121,9 +150,9 @@ requester_status requester::_get_win32(const char *url, const char *headers, cha
     }
 
     win32_handles handles = {};
-    requester_status open_win32_status = this->_open_win32(url, L"GET", 30000U, 30000U, handles);
-    if (open_win32_status != requester_status::SUCCESS) {
-        return open_win32_status;
+    requester_status open_status = this->_open_win32(url, L"GET", 30000U, 30000U, handles);
+    if (open_status != requester_status::SUCCESS) {
+        return open_status;
     }    
 
     const BOOL is_sent = WinHttpSendRequest(static_cast<HINTERNET>(handles.request), headers_wide, static_cast<DWORD>(-1L), WINHTTP_NO_REQUEST_DATA, 0, 0, 0);
@@ -139,33 +168,11 @@ requester_status requester::_get_win32(const char *url, const char *headers, cha
         return requester_status::HTTP_FAILED;
     }
 
-    u32 offset = 0;
-    DWORD size = 0;
-    do {
-        size = 0;
-        if (!WinHttpQueryDataAvailable(static_cast<HINTERNET>(handles.request), &size)) {
-            this->_close_win32(handles);
-            return requester_status::HTTP_FAILED;
-        }
-
-        if (size == 0) {
-            break;
-        }
-
-        if (offset + size >= response_size) {
-            this->_close_win32(handles);
-            return requester_status::HTTP_FAILED;
-        }
-
-        DWORD data = 0;
-        if (!WinHttpReadData(static_cast<HINTERNET>(handles.request), response + offset, size, &data)) {
-            this->_close_win32(handles);
-            return requester_status::HTTP_FAILED;
-        }
-
-        offset += static_cast<u32>(data);
-        response[offset] = '\0';
-    } while (size > 0);
+    requester_status read_body_status = this->_read_body_win32(handles.request, response, response_size);
+    if (read_body_status != requester_status::SUCCESS) {
+        this->_close_win32(handles);
+        return read_body_status;
+    }
 
     this->_close_win32(handles);
         

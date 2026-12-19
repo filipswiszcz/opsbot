@@ -28,6 +28,7 @@ private:
     static void _close_win32(win32_handles &handles) noexcept;
 
     [[nodiscard]] requester_status _open_win32(const char *url, const wchar_t *method, const u32 send_timeout, const u32 recv_timeout, win32_handles &handles) noexcept;
+    [[nodiscard]] requester_status _read_body_win32(void *request, char *response, u32 response_size) noexcept;
 
     [[nodiscard]] requester_status _get_win32(const char *url, const char *headers, char *response, u32 response_size) noexcept;
     [[nodiscard]] requester_status _post_win32(const char *url, const char *headers, const char *data, const u32 data_size) noexcept;
