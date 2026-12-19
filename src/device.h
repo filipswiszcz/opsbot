@@ -11,19 +11,6 @@
 
 namespace chrono = std::chrono;
 
-enum class device_status : u8 {
-    SUCCESS = 0,
-    INIT_ERROR,
-    READ_ERROR,
-    WRITE_ERROR,
-    NETWORK_ERROR,
-    OUT_OF_MEMORY,
-    AUTH_ERROR,
-    MISSING_TOKEN,
-    MISSING_PASS,
-    MISSING_GUILD
-};
-
 enum class command_opcode : u8 {
     NONE = 0,
     PRINT_STATUS,
@@ -46,6 +33,19 @@ enum class depot_flag : u8 {
     ACTIVE        = 1U << 0,
     NEEDS_BACKUP  = 1U << 1,
     BACKING_UP    = 1U << 2
+};
+
+enum class device_status : u8 {
+    SUCCESS = 0,
+    INIT_ERROR,
+    READ_ERROR,
+    WRITE_ERROR,
+    NETWORK_ERROR,
+    OUT_OF_MEMORY,
+    AUTH_ERROR,
+    MISSING_TOKEN,
+    MISSING_PASS,
+    MISSING_GUILD
 };
 
 // make device/messenger configurable/restartable (+console)
