@@ -40,9 +40,17 @@ requester_status requester::post(const char *url, const char *headers, const cha
 #endif
 }
 
-// requester_status requester::put(const char *url, const char *headers, const char *data, const u32 data_size, char *reponse, u32 response_size) noexcept {
+requester_status requester::put(const char *url, const char *headers, const char *data, const u32 data_size, char *response, u32 response_size) noexcept {
+    if (url == nullptr || headers == nullptr || data == nullptr || data_size == 0) {
+        return requester_status::HTTP_FAILED;
+    }
 
-// }
+#ifdef _WIN32
+    return _put_win32(url, headers, data, data_size, response, response_size);
+#else
+    return requester_status::SUCCESS;
+#endif
+}
 
 #ifdef _WIN32
 
@@ -257,6 +265,42 @@ requester_status requester::_post_win32(const char *url, const char *headers, co
     }
 
     requester_status read_body_status = this->_read_body_win32(handles.request, response_body, response_body_size);
+    if (read_body_status != requester_status::SUCCESS) {
+        this->_close_win32(handles);
+        return read_body_status;
+    }
+
+    this->_close_win32(handles);
+
+    return requester_status::SUCCESS;
+}
+
+requester_status requester::_put_win32(const char *url, const char *headers, const char *data, const u32 data_size, char *response, u32 response_size) noexcept {
+    wchar_t headers_utf16[256]{};
+    if (MultiByteToWideChar(CP_UTF8, 0, headers, -1, headers_utf16, static_cast<i32>(sizeof(headers_utf16) / sizeof(headers_utf16[0]))) == 0) {
+        return requester_status::HTTP_FAILED;
+    }
+
+    win32_handles handles = {};
+    requester_status open_status = this->_open_win32(url, L"PUT", 30000U, 30000U, handles);
+    if (open_status != requester_status::SUCCESS) {
+        return open_status;
+    }
+
+    const BOOL is_sent = WinHttpSendRequest(static_cast<HINTERNET>(handles.request), headers_utf16, static_cast<DWORD>(-1L), const_cast<char*>(data), data_size, data_size, 0);
+    if (!is_sent || !WinHttpReceiveResponse(static_cast<HINTERNET>(handles.request), nullptr)) {
+        this->_close_win32(handles);
+        return requester_status::HTTP_FAILED;
+    }
+
+    DWORD status_code = 0, status_size = sizeof(status_code);
+    const BOOL has_status = WinHttpQueryHeaders(static_cast<HINTERNET>(handles.request), WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER, WINHTTP_HEADER_NAME_BY_INDEX, &status_code, &status_size, WINHTTP_NO_HEADER_INDEX);
+    if (!has_status || status_code < 200 || status_code >= 300) {
+        this->_close_win32(handles);
+        return requester_status::HTTP_FAILED;
+    }
+
+    requester_status read_body_status = this->_read_body_win32(handles.request, response, response_size);
     if (read_body_status != requester_status::SUCCESS) {
         this->_close_win32(handles);
         return read_body_status;
