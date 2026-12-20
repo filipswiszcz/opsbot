@@ -10,6 +10,7 @@
 
 enum class task_type : u8 {
     SEND_MESSAGE = 0,
+    BACKUP_DEPOT,
     VOID
 };
 
