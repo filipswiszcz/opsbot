@@ -62,24 +62,24 @@ dispatcher_status dispatcher::enqueue(const task_type type, const void *data, u3
         return dispatcher_status::DATA_TOO_LARGE;
     }
 
-    std::unique_lock<std::mutex> lock(this->lock);
+    {
+        std::unique_lock<std::mutex> lock(this->lock);
 
-    // if (this->is_running.load(std::memory_order_acquire) == 0U) {
-    //     return dispatcher_status::SHUTDOWN;
-    // }
-    if (this->task_counter >= MAX_QUEUE_TASKS) {
-        return dispatcher_status::QUEUE_FULL;
+        // if (this->is_running.load(std::memory_order_acquire) == 0U) {
+        //     return dispatcher_status::SHUTDOWN;
+        // }
+        if (this->task_counter >= MAX_QUEUE_TASKS) {
+            return dispatcher_status::QUEUE_FULL;
+        }
+
+        this->tasks[this->tasks_tail].type = type;
+        std::memcpy(this->tasks[this->tasks_tail].data, data, data_size);
+
+        this->task_counter++;
+        // this->tasks_tail = (this->tasks_tail + 1U) & (MAX_QUEUE_TASKS - 1U);
+        this->tasks_tail = (this->tasks_tail + 1) % MAX_QUEUE_TASKS;
     }
 
-    this->tasks[this->tasks_tail].type = type;
-    std::memcpy(this->tasks[this->tasks_tail].data, data, data_size);
-
-    this->task_counter++;
-    // this->tasks_tail = (this->tasks_tail + 1U) & (MAX_QUEUE_TASKS - 1U);
-    this->tasks_tail = (this->tasks_tail + 1) % MAX_QUEUE_TASKS;
-
-    // lock.unlock();
-    this->lock.unlock();
     this->cv.notify_one();
 
     return dispatcher_status::SUCCESS;
