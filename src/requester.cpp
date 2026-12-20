@@ -178,7 +178,7 @@ requester_status requester::_read_body_win32(void *request, char *body, u32 body
 }
 
 requester_status requester::_get_win32(const char *url, const char *headers, char *response, u32 response_size) noexcept {
-    wchar_t headers_utf16[256]{};
+    wchar_t headers_utf16[2048]{};
     if (MultiByteToWideChar(CP_UTF8, 0, headers, -1, headers_utf16, static_cast<i32>(sizeof(headers_utf16) / sizeof(headers_utf16[0]))) == 0) {
         return requester_status::HTTP_FAILED;
     }
@@ -214,7 +214,7 @@ requester_status requester::_get_win32(const char *url, const char *headers, cha
 }
 
 requester_status requester::_post_win32(const char *url, const char *headers, const char *data, const u32 data_size) noexcept {
-    wchar_t headers_utf16[256]{}; // should i use allocator here?
+    wchar_t headers_utf16[2048]{}; // should i use allocator here?
     if (MultiByteToWideChar(CP_UTF8, 0, headers, -1, headers_utf16, static_cast<i32>(sizeof(headers_utf16) / sizeof(headers_utf16[0]))) == 0) {
         return requester_status::HTTP_FAILED;
     }
@@ -246,7 +246,7 @@ requester_status requester::_post_win32(const char *url, const char *headers, co
 }
 
 requester_status requester::_post_win32(const char *url, const char *headers, const char *data, const u32 data_size, char *response_headers, u32 response_headers_size, char *response_body, u32 response_body_size) noexcept {
-    wchar_t headers_utf16[256]{};
+    wchar_t headers_utf16[2048]{};
     if (MultiByteToWideChar(CP_UTF8, 0, headers, -1, headers_utf16, static_cast<i32>(sizeof(headers_utf16) / sizeof(headers_utf16[0]))) == 0) {
         return requester_status::HTTP_FAILED;
     }
@@ -288,7 +288,7 @@ requester_status requester::_post_win32(const char *url, const char *headers, co
 }
 
 requester_status requester::_put_win32(const char *url, const char *headers, const char *data, const u32 data_size, char *response, u32 response_size) noexcept {
-    wchar_t headers_utf16[256]{};
+    wchar_t headers_utf16[2048]{};
     if (MultiByteToWideChar(CP_UTF8, 0, headers, -1, headers_utf16, static_cast<i32>(sizeof(headers_utf16) / sizeof(headers_utf16[0]))) == 0) {
         return requester_status::HTTP_FAILED;
     }
@@ -324,7 +324,7 @@ requester_status requester::_put_win32(const char *url, const char *headers, con
 }
 
 requester_status requester::_put_win32(const char *url, const char *headers, std::FILE *file, const u32 file_size, char *response, u32 response_size) noexcept {
-    wchar_t headers_utf16[256]{};
+    wchar_t headers_utf16[2048]{};
     if (MultiByteToWideChar(CP_UTF8, 0, headers, -1, headers_utf16, static_cast<i32>(sizeof(headers_utf16) / sizeof(headers_utf16[0]))) == 0) {
         return requester_status::HTTP_FAILED;
     }
