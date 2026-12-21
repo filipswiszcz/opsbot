@@ -60,6 +60,8 @@ device_status device::initialize(void) noexcept {
 
     this->last_gateway_ping = chrono::steady_clock::now(); 
 
+    // archiver init
+
     messenger_status mess_init_status = this->messenger.initialize(&this->dispatcher, &this->requester, token);
     if (mess_init_status == messenger_status::SUCCESS) {
         this->is_mess_online = 1;
@@ -226,23 +228,11 @@ void device::_console_print(const char *message) noexcept {
 }
 
 void device::_exec_print_status(const command &command) noexcept {
-    u32 active_depots = 0;
-    for (u32 i = 0U; i < this->depots.counter; i++) {
-        u8 is_active = 0U;
-        {
-            std::lock_guard<std::mutex> lock(this->lock);
-            is_active = has_flag(this->depots.flags[i], static_cast<u8>(depot_flag::ACTIVE));
-        }
-        // if (this->depots.is_active[i] != 0U) {
-        if (is_active) {
-            active_depots++;
-        }
-    }
     std::lock_guard<std::mutex> lock(this->console.lock);
     std::cout << "\n\r\033[2KSystem:\n" 
-        << " Gateway: " << (this->is_gw_online ? "online" : "offline") << "\n"
-        << " Messenger: " << (this->is_mess_online ? "online" : "offline") << "\n"
-        << " Depots: " << this->depots.counter << " (" << active_depots << " active)" << "\n\ndevice >> " << std::flush;
+        << " Gateway:   " << (this->is_gw_online ? "online" : "offline") << "\n"
+        << " Archiver:  " << "offline" << "\n"
+        << " Messenger: " << (this->is_mess_online ? "online" : "offline") << "\n\ndevice >> " << std::flush;
 }
 
 void device::_exec_print_channels(const command &command) noexcept {
@@ -266,8 +256,19 @@ void device::_exec_print_channels(const command &command) noexcept {
 
 void device::_exec_print_depots(const command &command) noexcept {
     (void) command;
+    u32 active_depots = 0;
+    for (u32 i = 0U; i < this->depots.counter; i++) {
+        u8 is_active = 0U;
+        {
+            std::lock_guard<std::mutex> lock(this->lock);
+            is_active = has_flag(this->depots.flags[i], static_cast<u8>(depot_flag::ACTIVE));
+        }
+        if (is_active) {
+            active_depots++;
+        }
+    }
     std::lock_guard<std::mutex> lock(this->console.lock);
-    std::cout << "\n\r\033[2KDepots:\n";
+    std::cout << "\n\r\033[2KDepots (" << this->depots.counter << ", " << active_depots << " active)" << ":\n";
     for (u32 i = 0U; i < this->depots.counter; i++) {
         u64 size = this->_get_p4_depot_size(this->depots.paths[i]);
         
