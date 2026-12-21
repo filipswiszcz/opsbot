@@ -27,7 +27,7 @@ device_status device::initialize(void) noexcept {
     const char *token = std::getenv("TOKEN");
     if (token == nullptr || std::strlen(token) == 0) {
         this->_console_print("ERR: Missing token.");
-        return device_status::INIT_ERROR;
+        return device_status::INIT_FAILED;
     }
 
     std::strncpy(this->token, token, sizeof(this->token) - 1);
@@ -38,10 +38,16 @@ device_status device::initialize(void) noexcept {
     this->is_mess_online = 0U;
     this->is_p4_authed = 0U;
 
+    requester_status req_init_status = this->requester.initialize();
+    if (req_init_status != requester_status::SUCCESS) {
+        this->_console_print("ERR: Requester not initialized.");
+        return device_status::INIT_FAILED;
+    }
+
     dispatcher_status disp_init_status = this->dispatcher.initialize();
     if (disp_init_status != dispatcher_status::SUCCESS) {
         this->_console_print("ERR: Dispatcher not initialized.");
-        return device_status::INIT_ERROR;
+        return device_status::INIT_FAILED;
     }
 
     gateway_status gate_init_status = this->gateway.initialize(token);
@@ -197,6 +203,7 @@ void device::terminate(void) noexcept {
     }
     this->gateway.terminate();
     this->dispatcher.terminate();
+    this->requester.terminate();
 }
 
 const device::cmd_handler device::cmd_dispatch_table[static_cast<u8>(command_opcode::MAX_OPCODES)] {

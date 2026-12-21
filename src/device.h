@@ -37,7 +37,7 @@ enum class depot_flag : u8 {
 
 enum class device_status : u8 {
     SUCCESS = 0,
-    INIT_ERROR,
+    INIT_FAILED,
     READ_ERROR,
     WRITE_ERROR,
     NETWORK_ERROR,

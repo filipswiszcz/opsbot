@@ -1,6 +1,41 @@
 #include <cstring>
 
+#ifdef _WIN32
+    #include <windows.h>
+    #include <winhttp.h>
+
+    #pragma comment(lib, "winhttp.lib")
+#else
+    #include <curl/curl.h>
+#endif
+
 #include "requester.h"
+
+requester_status requester::initialize(void) noexcept {
+    if (this->is_initialized.load(std::memory_order_acquire) != 0U) {
+        return requester_status::SUCCESS;
+    }
+
+#ifndef _WIN32
+    if (curl_global_init(CURL_GLOBAL_DEFAULT) != CURLE_OK) {
+        return requester_status::INIT_FAILED;
+    }
+#endif
+
+    this->is_initialized.store(1U, std::memory_order_release);
+
+    return requester_status::SUCCESS;
+}
+
+void requester::terminate(void) noexcept {
+    if (this->is_initialized.exchange(0U, std::memory_order_acq_rel) == 0U) {
+        return;
+    }
+
+#ifndef _WIN32
+    curl_global_cleanup();
+#endif
+}
 
 requester_status requester::get(const char *url, const char *headers, char *response, u32 response_size) noexcept {
     if (url == nullptr || headers == nullptr || response == nullptr || response_size == 0) {
@@ -65,11 +100,6 @@ requester_status requester::put(const char *url, const char *headers, std::FILE 
 }
 
 #ifdef _WIN32
-
-#include <windows.h>
-#include <winhttp.h>
-
-#pragma comment(lib, "winhttp.lib")
 
 void requester::_close_win32(win32_handles &handles) noexcept {
     if (handles.request != nullptr) {
@@ -386,9 +416,7 @@ requester_status requester::_put_win32(const char *url, const char *headers, std
     return requester_status::SUCCESS;
 }
 
-#else
-
-#include <curl/curl.h>
+#else // LINUX
 
 requester_status requester::_get_linux(const char *url, const char *headers, char *response, u32 response_size) noexcept {
     CURL *curl = curl_easy_init();
@@ -396,7 +424,7 @@ requester_status requester::_get_linux(const char *url, const char *headers, cha
         return requester_status::INIT_FAILED;
     }
 
-    char headers_copy[256];
+    char headers_copy[2048];
     std::strncpy(headers_copy, headers, sizeof(headers_copy) - 1);
     headers_copy[sizeof(headers_copy) - 1] = '\0';
 
