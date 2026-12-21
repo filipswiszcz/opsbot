@@ -38,6 +38,9 @@ void requester::terminate(void) noexcept {
 }
 
 requester_status requester::get(const char *url, const char *headers, char *response, u32 response_size) noexcept {
+    if (this->is_initialized.load(std::memory_order_acquire) == 0U) {
+        return requester_status::INIT_FAILED;
+    }
     if (url == nullptr || headers == nullptr || response == nullptr || response_size == 0) {
         return requester_status::HTTP_FAILED;
     }
@@ -52,6 +55,9 @@ requester_status requester::get(const char *url, const char *headers, char *resp
 }
 
 requester_status requester::post(const char *url, const char *headers, const char *data, const u32 data_size) noexcept {
+    if (this->is_initialized.load(std::memory_order_acquire) == 0U) {
+        return requester_status::INIT_FAILED;
+    }
     if (url == nullptr || headers == nullptr || data == nullptr || data_size == 0) {
         return requester_status::HTTP_FAILED;
     }
@@ -64,6 +70,9 @@ requester_status requester::post(const char *url, const char *headers, const cha
 }
 
 requester_status requester::post(const char *url, const char *headers, const char *data, const u32 data_size, char *response_headers, u32 response_headers_size, char *response_body, u32 response_body_size) noexcept {
+    if (this->is_initialized.load(std::memory_order_acquire) == 0U) {
+        return requester_status::INIT_FAILED;
+    }
     if (url == nullptr || headers == nullptr || data == nullptr || data_size == 0) {
         return requester_status::HTTP_FAILED;
     }
@@ -76,6 +85,9 @@ requester_status requester::post(const char *url, const char *headers, const cha
 }
 
 requester_status requester::put(const char *url, const char *headers, const char *data, const u32 data_size, char *response, u32 response_size) noexcept {
+    if (this->is_initialized.load(std::memory_order_acquire) == 0U) {
+        return requester_status::INIT_FAILED;
+    }
     if (url == nullptr || headers == nullptr || data == nullptr || data_size == 0) {
         return requester_status::HTTP_FAILED;
     }
@@ -88,6 +100,9 @@ requester_status requester::put(const char *url, const char *headers, const char
 }
 
 requester_status requester::put(const char *url, const char *headers, std::FILE *file, const u32 file_size, char *response, u32 response_size) noexcept {
+    if (this->is_initialized.load(std::memory_order_acquire) == 0U) {
+        return requester_status::INIT_FAILED;
+    }
     if (url == nullptr || headers == nullptr || file == nullptr || file_size == 0) {
         return requester_status::HTTP_FAILED;
     }
