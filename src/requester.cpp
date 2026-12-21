@@ -433,6 +433,17 @@ requester_status requester::_put_win32(const char *url, const char *headers, std
 
 #else // LINUX
 
+void requester::_close_linux(linux_handles &handles) noexcept {
+    if (handles.headers != nullptr) {
+        curl_slist_free_all(static_cast<curl_slist*>(handles.headers));
+        handles.headers = nullptr;
+    }
+    if (handles.session != nullptr) {
+        curl_easy_cleanup(static_cast<CURL*>(handles.session));
+        handles.session = nullptr;
+    }
+}
+
 requester_status requester::_get_linux(const char *url, const char *headers, char *response, u32 response_size) noexcept {
     CURL *curl = curl_easy_init();
     if (curl == nullptr) {

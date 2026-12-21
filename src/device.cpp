@@ -256,6 +256,7 @@ void device::_exec_print_channels(const command &command) noexcept {
 
 void device::_exec_print_depots(const command &command) noexcept {
     (void) command;
+    
     u32 active_depots = 0;
     for (u32 i = 0U; i < this->depots.counter; i++) {
         u8 is_active = 0U;
@@ -267,6 +268,7 @@ void device::_exec_print_depots(const command &command) noexcept {
             active_depots++;
         }
     }
+
     std::lock_guard<std::mutex> lock(this->console.lock);
     std::cout << "\n\r\033[2KDepots (" << this->depots.counter << ", " << active_depots << " active)" << ":\n";
     for (u32 i = 0U; i < this->depots.counter; i++) {
@@ -296,6 +298,7 @@ void device::_exec_print_depots(const command &command) noexcept {
             << ", active=" << (is_active ? "yes" : "no")
             << ", size=" << content << "\n";
     }
+
     std::cout << "\ndevice >> " << std::flush;
 }
 

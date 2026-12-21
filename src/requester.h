@@ -48,6 +48,7 @@ private:
 #else
     struct linux_handles {
         void *session{nullptr};
+        void *headers{nullptr};
     };
 
     static void _close_linux(linux_handles &handles) noexcept;
