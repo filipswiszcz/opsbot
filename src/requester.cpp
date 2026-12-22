@@ -487,13 +487,13 @@ void *requester:: _prepare_headers_linux(const char *headers) noexcept {
         std::memcpy(line, headers + marker, offset);
         line[offset] = '\0';
         
-        curl_slist *element = curl_slist_append(list, line);
-        if (element == nullptr) {
+        curl_slist *header = curl_slist_append(list, line);
+        if (header == nullptr) {
             curl_slist_free_all(list);
             return nullptr;
         }
 
-        list = element;
+        list = header;
     }
 
     while (cursor < length && (headers[cursor] == '\r' || headers[cursor] == '\n')) {
@@ -508,11 +508,30 @@ void *requester:: _prepare_headers_linux(const char *headers) noexcept {
     return list;
 }
 
-// requester_status requester::_read_headers_linux(void *request, char *headers, u32 headers_size) noexcept {}
+size_t requester::_read_headers_linux(void *response, size_t element_size, size_t element_count, void *context) noexcept {
+    if (element_size == 0 || element_count == 0) {
+        return 0U;
+    }
+
+    linux_handles *handles = static_cast<linux_handles*>(context);
+    if (handles == nullptr || handles->response.headers == nullptr || handles->response.headers_size == 0U) {
+        return (element_size * element_count);
+    }
+
+    if ((element_size * element_count) >= handles->response.headers_size || handles->response.headers_offset >= (handles->response.headers_size - (element_size * element_count))) {
+        return 0U;
+    }
+
+    std::memcpy((handles->response.headers + handles->response.headers_offset), response, (element_size * element_count));
+    handles->response.headers_offset += static_cast<u32>((element_size * element_count));
+    handles->response.headers[handles->response.headers_offset] = '\0';
+
+    return (element_size * element_count);
+}
 
 // requester_status requester::_read_body_linux(void *requester, char *body, u32 body_size) noexcept {}
 
-requester_status requester::_open_linux(const char *url, const char *headers, const u32 conn_timout, char *response_headers, u32 response_headers_size, char *response_body, u32 response_body_size, linux_handles &handles) noexcept {
+requester_status requester::_open_linux(const char *url, const char *headers, const u32 connection_timout, const u32 total_timout, char *response_headers, u32 response_headers_size, char *response_body, u32 response_body_size, linux_handles &handles) noexcept {
     handles = {};
 
     if (std::strncmp(url, "https://", 8U) != 0) {
@@ -528,21 +547,51 @@ requester_status requester::_open_linux(const char *url, const char *headers, co
         // handles
     }
 
-    CURL *session = curl_easy_init();
-    if (session == nullptr) {
+    handles.session = curl_easy_init();
+    if (handles.session == nullptr) {
         return requester_status::HTTP_FAILED;
     }
 
-    // headers
+    handles.headers = this->_prepare_headers_linux(headers);
+    if (handles.headers == nullptr) {
+        curl_easy_cleanup(handles.session);
+        return requester_status::HTTP_FAILED;
+    }
 
-    handles.session = session;
+    // handles.session = session;
     // handles.headers = headers;
 
     CURLcode code = curl_easy_setopt(session, CURLOPT_URL, url);
     if (code == CURLE_OK) {
         code = curl_easy_setopt(session, CURLOPT_USERAGENT, "HOR/1.0");
     }
-    //..
+    if (code == CURLE_OK) {
+        code = curl_easy_setopt(session, CURLOPT_HTTPHEADER, static_cast<curl_slist*>(handles.headers));
+    }
+    if (code == CURLE_OK) {
+        code = curl_easy_setopt(session, CURLOPT_PROTOCOLS_STR, "https");
+    }
+    if (code == CURLE_OK) {
+        code = curl_easy_setopt(session, CURLOPT_HEADERFUNCTION, &requester::_read_headers_linux);
+    }
+    if (code == CURLE_OK) {
+        code = curl_easy_setopt(session, CURLOPT_HEADERDATA, &handles.response);
+    }
+    // if (code == CURLE_OK) {
+    //     code = curl_easy_setopt(session, CURLOPT_WRITEFUNCTION, &requester::_read_body_linux);
+    // }
+    // if (code == CURLE_OK) {
+    //     code = curl_easy_setopt(session, CURLOPT_WRITEDATA, &handles.);
+    // }
+    if (code == CURLE_OK) {
+        code = curl_easy_setopt(session, CURLOPT_NOSIGNAL, 1L);
+    }
+    if (code == CURLE_OK) {
+        code = curl_easy_setopt(session, CURLOPT_CONNECTTIMEOUT_MS, static_cast<long>(connection_timout));
+    }
+    if (code == CURLE_OK) {
+        code = curl_easy_setopt(session, CURLOPT_TIMEOUT_MS, static_cast<long>(total_timout));
+    }
 
     if (code != CURLE_OK) {
         this->_close_linux(handles);
