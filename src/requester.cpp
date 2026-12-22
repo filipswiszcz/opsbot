@@ -444,6 +444,114 @@ void requester::_close_linux(linux_handles &handles) noexcept {
     }
 }
 
+void *requester:: _prepare_headers_linux(const char *headers) noexcept {
+    if (headers == nullptr) {
+        return nullptr;
+    }
+
+    u32 length = 0U;
+    for (u32 i = 0U; i < 2048U; i++) {
+        if (headers[i] == '\0') {
+            length = i;
+            break;
+        }
+    }
+
+    if (length == 0) {
+        return nullptr;
+    }
+
+    curl_slist *list = nullptr;
+    char line[2048]{};
+    u32 cursor = 0;
+    for (u32 i = 0; i < 32U && cursor < length; i++) {
+        while (cursor < length && (headers[cursor] == '\r' || headers[cursor] == '\n')) {
+            cursor++;
+        }
+
+        if (cursor >= length) {
+            break;
+        }
+
+        const u32 marker = cursor;
+        while (cursor < length && headers[cursor] !='\r' && headers[cursor] != '\n') {
+            cursor++;
+        }
+
+        const u32 offset = cursor - marker;
+        if (offset == 0U || offset >= sizeof(line)) {
+            curl_slist_free_all(list);
+            return nullptr;
+        }
+
+        std::memcpy(line, headers + marker, offset);
+        line[offset] = '\0';
+        
+        curl_slist *element = curl_slist_append(list, line);
+        if (element == nullptr) {
+            curl_slist_free_all(list);
+            return nullptr;
+        }
+
+        list = element;
+    }
+
+    while (cursor < length && (headers[cursor] == '\r' || headers[cursor] == '\n')) {
+        cursor++;
+    }
+
+    if (cursor < length) {
+        curl_slist_free_all(list);
+        return nullptr;
+    }
+
+    return list;
+}
+
+// requester_status requester::_read_headers_linux(void *request, char *headers, u32 headers_size) noexcept {}
+
+// requester_status requester::_read_body_linux(void *requester, char *body, u32 body_size) noexcept {}
+
+requester_status requester::_open_linux(const char *url, const char *headers, const u32 conn_timout, char *response_headers, u32 response_headers_size, char *response_body, u32 response_body_size, linux_handles &handles) noexcept {
+    handles = {};
+
+    if (std::strncmp(url, "https://", 8U) != 0) {
+        return requester_status::HTTP_FAILED;
+    }
+
+    if (response_headers != nullptr && response_headers_size > 0U) {
+        response_headers[0] = '\0';
+        // handles
+    }
+    if (response_body != nullptr && response_body_size > 0U) {
+        response_body[0] = '\0';
+        // handles
+    }
+
+    CURL *session = curl_easy_init();
+    if (session == nullptr) {
+        return requester_status::HTTP_FAILED;
+    }
+
+    // headers
+
+    handles.session = session;
+    // handles.headers = headers;
+
+    CURLcode code = curl_easy_setopt(session, CURLOPT_URL, url);
+    if (code == CURLE_OK) {
+        code = curl_easy_setopt(session, CURLOPT_USERAGENT, "HOR/1.0");
+    }
+    //..
+
+    if (code != CURLE_OK) {
+        this->_close_linux(handles);
+        return requester_status::HTTP_FAILED;
+    }
+
+    return requester_status::SUCCESS;
+}
+
 requester_status requester::_get_linux(const char *url, const char *headers, char *response, u32 response_size) noexcept {
     CURL *curl = curl_easy_init();
     if (curl == nullptr) {
