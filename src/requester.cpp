@@ -513,23 +513,46 @@ size_t requester::_read_headers_linux(void *response, size_t element_size, size_
         return 0U;
     }
 
+    size_t size = (element_size * element_count);
+
     linux_handles *handles = static_cast<linux_handles*>(context);
     if (handles == nullptr || handles->response.headers == nullptr || handles->response.headers_size == 0U) {
-        return (element_size * element_count);
+        return size;
     }
 
-    if ((element_size * element_count) >= handles->response.headers_size || handles->response.headers_offset >= (handles->response.headers_size - (element_size * element_count))) {
+    if (size >= handles->response.headers_size || handles->response.headers_offset >= (handles->response.headers_size - size)) {
         return 0U;
     }
 
-    std::memcpy((handles->response.headers + handles->response.headers_offset), response, (element_size * element_count));
-    handles->response.headers_offset += static_cast<u32>((element_size * element_count));
+    std::memcpy((handles->response.headers + handles->response.headers_offset), response, size);
+    handles->response.headers_offset += static_cast<u32>(size);
     handles->response.headers[handles->response.headers_offset] = '\0';
 
-    return (element_size * element_count);
+    return size;
 }
 
-// requester_status requester::_read_body_linux(void *requester, char *body, u32 body_size) noexcept {}
+size_t requester::_read_body_linux(void *response, size_t element_size, size_t element_count, void *context) noexcept {
+    if (element_size == 0 || element_count == 0) {
+        return 0U;
+    }
+
+    size_t size = (element_size * element_count);
+
+    linux_handles *handles = static_cast<linux_handles*>(context);
+    if (handles == nullptr || handles->response.body == nullptr || handles->response.body_size == 0U) {
+        return size;
+    }
+
+    if (size >= handles->response.body_size || handles->response.body_offset >= (handles->response.body_size - size)) {
+        return 0U;
+    }
+
+    std::memcpy((handles->response.body + handles->response.body_offset), response, size);
+    handles->response.body_offset += static_cast<u32>(size);
+    handles->response.body[handles->response.body_offset] = '\0';
+
+    return size;
+}
 
 requester_status requester::_open_linux(const char *url, const char *headers, const u32 connection_timout, const u32 total_timout, char *response_headers, u32 response_headers_size, char *response_body, u32 response_body_size, linux_handles &handles) noexcept {
     handles = {};
@@ -577,12 +600,12 @@ requester_status requester::_open_linux(const char *url, const char *headers, co
     if (code == CURLE_OK) {
         code = curl_easy_setopt(session, CURLOPT_HEADERDATA, &handles.response);
     }
-    // if (code == CURLE_OK) {
-    //     code = curl_easy_setopt(session, CURLOPT_WRITEFUNCTION, &requester::_read_body_linux);
-    // }
-    // if (code == CURLE_OK) {
-    //     code = curl_easy_setopt(session, CURLOPT_WRITEDATA, &handles.);
-    // }
+    if (code == CURLE_OK) {
+        code = curl_easy_setopt(session, CURLOPT_WRITEFUNCTION, &requester::_read_body_linux);
+    }
+    if (code == CURLE_OK) {
+        code = curl_easy_setopt(session, CURLOPT_WRITEDATA, &handles.response);
+    }
     if (code == CURLE_OK) {
         code = curl_easy_setopt(session, CURLOPT_NOSIGNAL, 1L);
     }

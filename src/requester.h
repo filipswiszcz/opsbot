@@ -66,7 +66,7 @@ private:
     [[nodiscard]] requester_status _open_linux(const char *url, const char *headers, const u32 connection_timout, const u32 total_timeout, char *response_headers, u32 response_headers_size, char *response_body, u32 response_body_size, linux_handles &handles) noexcept;
     [[nodiscard]] void *_prepare_headers_linux(const char *headers) noexcept;
     [[nodiscard]] size_t _read_headers_linux(void *response, size_t element_size, size_t element_count, void *context) noexcept;
-    // [[nodiscard]] requester_status _read_body_linux(void) noexcept;
+    [[nodiscard]] size_t _read_body_linux(void *response, size_t element_size, size_t element_count, void *context) noexcept;
 
     [[nodiscard]] requester_status _get_linux(const char *url, const char *headers, char *response, u32 response_size) noexcept;
     [[nodiscard]] requester_status _post_linux(const char *url, const char *headers, const char *data, const u32 data_size) noexcept;
