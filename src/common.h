@@ -1,8 +1,9 @@
 #ifndef HOR_COMMON_H
 #define HOR_COMMON_H
 
-#include <cstdint>
 #include <cstddef>
+#include <cstdint>
+#include <cstdio>
 #include <iostream>
 
 typedef float f32;

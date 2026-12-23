@@ -41,6 +41,7 @@ requester_status requester::get(const char *url, const char *headers, char *resp
     if (this->is_initialized.load(std::memory_order_acquire) == 0U) {
         return requester_status::INIT_FAILED;
     }
+
     if (url == nullptr || headers == nullptr || response == nullptr || response_size == 0) {
         return requester_status::HTTP_FAILED;
     }
@@ -58,6 +59,7 @@ requester_status requester::post(const char *url, const char *headers, const cha
     if (this->is_initialized.load(std::memory_order_acquire) == 0U) {
         return requester_status::INIT_FAILED;
     }
+
     if (url == nullptr || headers == nullptr || data == nullptr || data_size == 0) {
         return requester_status::HTTP_FAILED;
     }
@@ -73,8 +75,21 @@ requester_status requester::post(const char *url, const char *headers, const cha
     if (this->is_initialized.load(std::memory_order_acquire) == 0U) {
         return requester_status::INIT_FAILED;
     }
+
     if (url == nullptr || headers == nullptr || data == nullptr || data_size == 0) {
         return requester_status::HTTP_FAILED;
+    }
+
+    if ((response_headers != nullptr && response_headers_size == 0U) || (response_body != nullptr && response_body_size == 0U)) {
+        return requester_status::HTTP_FAILED;
+    }
+
+    if (response_headers != nullptr) {
+        response_headers[0] = '\0';
+    }
+
+    if (response_body != nullptr) {
+        response_body[0] = '\0';
     }
 
 #ifdef _WIN32
@@ -88,8 +103,17 @@ requester_status requester::put(const char *url, const char *headers, const char
     if (this->is_initialized.load(std::memory_order_acquire) == 0U) {
         return requester_status::INIT_FAILED;
     }
+
     if (url == nullptr || headers == nullptr || data == nullptr || data_size == 0) {
         return requester_status::HTTP_FAILED;
+    }
+
+    if (response != nullptr && response_size == 0U) {
+        return requester_status::HTTP_FAILED;
+    }
+
+    if (response != nullptr) {
+        response[0] = '\0';
     }
 
 #ifdef _WIN32
@@ -103,8 +127,17 @@ requester_status requester::put(const char *url, const char *headers, std::FILE 
     if (this->is_initialized.load(std::memory_order_acquire) == 0U) {
         return requester_status::INIT_FAILED;
     }
+    
     if (url == nullptr || headers == nullptr || file == nullptr || file_size == 0) {
         return requester_status::HTTP_FAILED;
+    }
+
+    if (response != nullptr && response_size == 0U) {
+        return requester_status::HTTP_FAILED;
+    }
+
+    if (response != nullptr) {
+        response[0] = '\0';
     }
 
 #ifdef _WIN32
@@ -315,16 +348,20 @@ requester_status requester::_post_win32(const char *url, const char *headers, co
         return requester_status::HTTP_FAILED;
     }
 
-    requester_status read_headers_status = this->_read_headers_win32(handles.request, response_headers, response_headers_size);
-    if (read_headers_status != requester_status::SUCCESS) {
-        this->_close_win32(handles);
-        return read_headers_status;
+    if (response_headers != nullptr && response_headers_size > 0U) {
+        requester_status read_headers_status = this->_read_headers_win32(handles.request, response_headers, response_headers_size);
+        if (read_headers_status != requester_status::SUCCESS) {
+            this->_close_win32(handles);
+            return read_headers_status;
+        }
     }
 
-    requester_status read_body_status = this->_read_body_win32(handles.request, response_body, response_body_size);
-    if (read_body_status != requester_status::SUCCESS) {
-        this->_close_win32(handles);
-        return read_body_status;
+    if (response_body != nullptr && response_body_size > 0U) {
+        requester_status read_body_status = this->_read_body_win32(handles.request, response_body, response_body_size);
+        if (read_body_status != requester_status::SUCCESS) {
+            this->_close_win32(handles);
+            return read_body_status;
+        }
     }
 
     this->_close_win32(handles);
@@ -357,10 +394,12 @@ requester_status requester::_put_win32(const char *url, const char *headers, con
         return requester_status::HTTP_FAILED;
     }
 
-    requester_status read_body_status = this->_read_body_win32(handles.request, response, response_size);
-    if (read_body_status != requester_status::SUCCESS) {
-        this->_close_win32(handles);
-        return read_body_status;
+    if (response != nullptr && response_size > 0U) {
+        requester_status read_body_status = this->_read_body_win32(handles.request, response, response_size);
+        if (read_body_status != requester_status::SUCCESS) {
+            this->_close_win32(handles);
+            return read_body_status;
+        }
     }
 
     this->_close_win32(handles);
@@ -420,10 +459,12 @@ requester_status requester::_put_win32(const char *url, const char *headers, std
         return requester_status::HTTP_FAILED;
     }
 
-    requester_status read_body_status = this->_read_body_win32(handles.request, response, response_size);
-    if (read_body_status != requester_status::SUCCESS) {
-        this->_close_win32(handles);
-        return read_body_status;
+    if (response != nullptr && response_size > 0U) {
+        requester_status read_body_status = this->_read_body_win32(handles.request, response, response_size);
+        if (read_body_status != requester_status::SUCCESS) {
+            this->_close_win32(handles);
+            return read_body_status;
+        }
     }
 
     this->_close_win32(handles);
@@ -442,6 +483,52 @@ void requester::_close_linux(linux_handles &handles) noexcept {
         curl_easy_cleanup(static_cast<CURL*>(handles.session));
         handles.session = nullptr;
     }
+}
+
+size_t requester::_read_headers_linux(char *response, size_t element_size, size_t element_count, void *context) noexcept {
+    if (element_size == 0 || element_count == 0) {
+        return 0U;
+    }
+
+    size_t size = (element_size * element_count);
+
+    linux_response *data = static_cast<linux_response*>(context);
+    if (handles == nullptr || data->headers == nullptr || data->headers_size == 0U) {
+        return size;
+    }
+
+    if (size >= data->headers_size || data->headers_offset >= (data->headers_size - size)) {
+        return 0U;
+    }
+
+    std::memcpy((data->headers + data->headers_offset), response, size);
+    data->headers_offset += static_cast<u32>(size);
+    data->headers[data->headers_offset] = '\0';
+
+    return size;
+}
+
+size_t requester::_read_body_linux(char *response, size_t element_size, size_t element_count, void *context) noexcept {
+    if (element_size == 0 || element_count == 0) {
+        return 0U;
+    }
+
+    size_t size = (element_size * element_count);
+
+    linux_response *data = static_cast<linux_response*>(context);
+    if (data == nullptr || data->body == nullptr || data->body_size == 0U) {
+        return size;
+    }
+
+    if (size >= data->body_size || data->body_offset >= (data->body_size - size)) {
+        return 0U;
+    }
+
+    std::memcpy((data->body + handles->body_offset), response, size);
+    data->body_offset += static_cast<u32>(size);
+    data->body[data->body_offset] = '\0';
+
+    return size;
 }
 
 void *requester:: _prepare_headers_linux(const char *headers) noexcept {
@@ -508,53 +595,7 @@ void *requester:: _prepare_headers_linux(const char *headers) noexcept {
     return list;
 }
 
-size_t requester::_read_headers_linux(void *response, size_t element_size, size_t element_count, void *context) noexcept {
-    if (element_size == 0 || element_count == 0) {
-        return 0U;
-    }
-
-    size_t size = (element_size * element_count);
-
-    linux_handles *handles = static_cast<linux_handles*>(context);
-    if (handles == nullptr || handles->response.headers == nullptr || handles->response.headers_size == 0U) {
-        return size;
-    }
-
-    if (size >= handles->response.headers_size || handles->response.headers_offset >= (handles->response.headers_size - size)) {
-        return 0U;
-    }
-
-    std::memcpy((handles->response.headers + handles->response.headers_offset), response, size);
-    handles->response.headers_offset += static_cast<u32>(size);
-    handles->response.headers[handles->response.headers_offset] = '\0';
-
-    return size;
-}
-
-size_t requester::_read_body_linux(void *response, size_t element_size, size_t element_count, void *context) noexcept {
-    if (element_size == 0 || element_count == 0) {
-        return 0U;
-    }
-
-    size_t size = (element_size * element_count);
-
-    linux_handles *handles = static_cast<linux_handles*>(context);
-    if (handles == nullptr || handles->response.body == nullptr || handles->response.body_size == 0U) {
-        return size;
-    }
-
-    if (size >= handles->response.body_size || handles->response.body_offset >= (handles->response.body_size - size)) {
-        return 0U;
-    }
-
-    std::memcpy((handles->response.body + handles->response.body_offset), response, size);
-    handles->response.body_offset += static_cast<u32>(size);
-    handles->response.body[handles->response.body_offset] = '\0';
-
-    return size;
-}
-
-requester_status requester::_open_linux(const char *url, const char *headers, const u32 connection_timout, const u32 total_timout, char *response_headers, u32 response_headers_size, char *response_body, u32 response_body_size, linux_handles &handles) noexcept {
+requester_status requester::_open_linux(const char *url, const char *headers, const u32 connection_timeout, const u32 total_timeout, char *response_headers, u32 response_headers_size, char *response_body, u32 response_body_size, linux_handles &handles) noexcept {
     handles = {};
 
     if (std::strncmp(url, "https://", 8U) != 0) {
@@ -563,26 +604,26 @@ requester_status requester::_open_linux(const char *url, const char *headers, co
 
     if (response_headers != nullptr && response_headers_size > 0U) {
         response_headers[0] = '\0';
-        // handles
+        handles.response.headers = response_headers;
+        handles.response.headers_size = response_headers_size;
     }
     if (response_body != nullptr && response_body_size > 0U) {
         response_body[0] = '\0';
-        // handles
+        handles.response.body = response_body;
+        handles.response.body_size = response_body_size;
     }
 
-    handles.session = curl_easy_init();
-    if (handles.session == nullptr) {
+    CURL *session = curl_easy_init();
+    if (session == nullptr) {
         return requester_status::HTTP_FAILED;
     }
+    handles.session = session;
 
     handles.headers = this->_prepare_headers_linux(headers);
     if (handles.headers == nullptr) {
         curl_easy_cleanup(handles.session);
         return requester_status::HTTP_FAILED;
     }
-
-    // handles.session = session;
-    // handles.headers = headers;
 
     CURLcode code = curl_easy_setopt(session, CURLOPT_URL, url);
     if (code == CURLE_OK) {
@@ -610,10 +651,10 @@ requester_status requester::_open_linux(const char *url, const char *headers, co
         code = curl_easy_setopt(session, CURLOPT_NOSIGNAL, 1L);
     }
     if (code == CURLE_OK) {
-        code = curl_easy_setopt(session, CURLOPT_CONNECTTIMEOUT_MS, static_cast<long>(connection_timout));
+        code = curl_easy_setopt(session, CURLOPT_CONNECTTIMEOUT_MS, static_cast<long>(connection_timeout));
     }
     if (code == CURLE_OK) {
-        code = curl_easy_setopt(session, CURLOPT_TIMEOUT_MS, static_cast<long>(total_timout));
+        code = curl_easy_setopt(session, CURLOPT_TIMEOUT_MS, static_cast<long>(total_timeout));
     }
 
     if (code != CURLE_OK) {
