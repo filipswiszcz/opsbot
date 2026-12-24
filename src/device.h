@@ -42,7 +42,7 @@ enum class device_status : u8 {
     WRITE_ERROR,
     NETWORK_ERROR,
     OUT_OF_MEMORY,
-    AUTH_ERROR,
+    AUTH_FAILED,
     MISSING_TOKEN,
     MISSING_PASS,
     MISSING_GUILD

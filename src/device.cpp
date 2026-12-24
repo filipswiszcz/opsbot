@@ -55,12 +55,15 @@ device_status device::initialize(void) noexcept {
         this->is_gw_online = 1;
         this->_console_print("INFO: Gateway online.");
     } else {
-        this->_console_print("ERR: Gateway offline.");
+        this->_console_print("WARN: Gateway offline.");
     }
 
     this->last_gateway_ping = chrono::steady_clock::now(); 
 
     // archiver init
+    if (1) {
+        this->_console_print("WARN: Archiver offline.");
+    }
 
     messenger_status mess_init_status = this->messenger.initialize(&this->dispatcher, &this->requester, token);
     if (mess_init_status == messenger_status::SUCCESS) {
@@ -82,15 +85,18 @@ device_status device::initialize(void) noexcept {
 
     this->last_channels_sync = chrono::steady_clock::now();
 
-    device_status dev_p4_login = this->_create_p4_ticket();
-    if (dev_p4_login == device_status::SUCCESS) {
-        this->is_p4_authed = 1;
-        this->_console_print("INFO: P4 authorized.");
-    } else {
-        this->_console_print("WARN: P4 auth failed.");
-    }
+    // device_status dev_p4_login = this->_create_p4_ticket();
+    // if (dev_p4_login == device_status::SUCCESS) {
+    //     this->is_p4_authed = 1;
+    //     this->_console_print("INFO: P4 authorized.");
+    // } else {
+    //     this->_console_print("WARN: P4 auth failed.");
+    // }
 
-    this->last_p4_login = chrono::steady_clock::now();
+    // this->last_p4_login = chrono::steady_clock::now();
+
+    (void) this->_restore_p4_depots(); // decide from where should info be printed
+
     this->last_p4_commits_check = chrono::steady_clock::now();
     this->last_depots_restore = chrono::steady_clock::now();
 
@@ -179,7 +185,7 @@ void device::tick(void) noexcept {
             switch (device_status dev_restore_depots_status = this->_restore_p4_depots()) {
                 case device_status::SUCCESS:
                     break;
-                case device_status::AUTH_ERROR:
+                case device_status::AUTH_FAILED:
                     this->_console_print("WARN: Perforce auth failed.");
                     break;
             }
@@ -326,7 +332,7 @@ void device::_exec_restore_depots(const command &command) noexcept {
     switch (device_status dev_restore_depots_status = this->_restore_p4_depots()) {
         case device_status::SUCCESS:
             break;
-        case device_status::AUTH_ERROR:
+        case device_status::AUTH_FAILED:
             this->_console_print("WARN: Perforce auth failed.");
             break;
     }
@@ -469,9 +475,9 @@ device_status device::_load_state() noexcept {
             depots_copy.changelog_ids[id] = (line >= 4) ? changelog_id : 0;  
             depots_copy.backup_ids[id] = (line == 5) ? backup_id : 0;
             depots_copy.flags[id] = static_cast<u8>(depot_flag::NONE);
-            if (this->is_p4_authed) {
-                set_flag(depots_copy.flags[id], static_cast<u8>(depot_flag::ACTIVE));
-            }
+            // if (this->is_p4_authed) {
+            //     set_flag(depots_copy.flags[id], static_cast<u8>(depot_flag::ACTIVE));
+            // }
             depots_copy.counter++;
         } else {
             malformed_lines++;
@@ -515,6 +521,7 @@ device_status device::_save_state(void) noexcept {
     }
 
     (void) std::fclose(file);
+
     return device_status::SUCCESS;
 }
 
@@ -875,7 +882,6 @@ device_status device::_restore_p4_depots(void) noexcept {
     {
         std::lock_guard<std::mutex> lock(this->lock);
         for (u32 i = 0U; i < this->depots.counter; i++) {
-            // if (this->depots.is_active[i] == 0U) {
             if (!has_flag(this->depots.flags[i], static_cast<u8>(depot_flag::ACTIVE))) {
                 inactive_depots++;
             }
@@ -888,15 +894,15 @@ device_status device::_restore_p4_depots(void) noexcept {
 
     switch (device_status dev_create_ticket_status = this->_create_p4_ticket()) {
         case device_status::SUCCESS:
+            this->is_p4_authed = 1U;
+            this->last_p4_login = chrono::steady_clock::now();
+            this->_console_print("INFO: P4 authorized.");
             break;
         case device_status::READ_ERROR:
             this->is_p4_authed = 0U;
-            return device_status::AUTH_ERROR;
+            this->_console_print("WARN: P4 auth failed.");
+            return device_status::AUTH_FAILED;
     }
-
-    this->is_p4_authed = 1U;
-    this->last_p4_login = chrono::steady_clock::now();
-    // this->_console_print("INFO: P4 authorized.");
 
     u32 restored_depots = 0U;
     for (u32 i = 0U; i < this->depots.counter; i++) {
@@ -905,13 +911,11 @@ device_status device::_restore_p4_depots(void) noexcept {
             std::lock_guard<std::mutex> lock(this->lock);
             is_active = has_flag(this->depots.flags[i], static_cast<u8>(depot_flag::ACTIVE));
         }
-        // if (this->depots.is_active[i] != 0U) {
         if (is_active) {
             continue;
         }
 
         if (this->_check_p4_commits(i) == device_status::SUCCESS) {
-            // this->depots.is_active[i] = 1U;
             {
                 std::lock_guard<std::mutex> lock(this->lock);
                 set_flag(this->depots.flags[i], static_cast<u8>(depot_flag::ACTIVE));
@@ -919,7 +923,7 @@ device_status device::_restore_p4_depots(void) noexcept {
             restored_depots++;
 
             char message[256];
-            std::snprintf(message, sizeof(message), "INFO: Depot %s restored.", this->depots.paths[i]);
+            std::snprintf(message, sizeof(message), "INFO: Depot %s activated.", this->depots.paths[i]);
             this->_console_print(message);
         }
     }
@@ -933,7 +937,7 @@ device_status device::_restore_p4_depots(void) noexcept {
 
 device_status device::_backup_p4_depots(void) noexcept {
     if (!this->is_p4_authed) {
-        return device_status::AUTH_ERROR;
+        return device_status::AUTH_FAILED;
     }
 
     {
