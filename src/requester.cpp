@@ -639,7 +639,7 @@ requester_status requester::_open_linux(const char *url, const char *headers, co
 
     handles.headers = this->_prepare_headers_linux(headers);
     if (handles.headers == nullptr) {
-        curl_easy_cleanup(handles);
+        curl_easy_cleanup(session);
         return requester_status::HTTP_FAILED;
     }
 
