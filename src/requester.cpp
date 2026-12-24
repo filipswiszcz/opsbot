@@ -595,6 +595,24 @@ void *requester:: _prepare_headers_linux(const char *headers) noexcept {
     return list;
 }
 
+requester_status requester::_transfer_linux(linux_handles &handles) noexcept {
+    CURL *session = static_cast<CURL*>(handles.session);
+    if (curl_easy_perform(session) != CURLE_OK) {
+        return requester_status::HTTP_FAILED;
+    }
+
+    long code = 0L;
+    if (curl_easy_getinfo(session, CURLINFO_RESPONSE_CODE, &code) != CURLE_OK) {
+        return requester_status::HTTP_FAILED;
+    }
+
+    if (code < 200L || code > 299) {
+        return requester_status::HTTP_FAILED;
+    }
+
+    return requester_status::SUCCESS;
+}
+
 requester_status requester::_open_linux(const char *url, const char *headers, const u32 connection_timeout, const u32 total_timeout, char *response_headers, u32 response_headers_size, char *response_body, u32 response_body_size, linux_handles &handles) noexcept {
     handles = {};
 
