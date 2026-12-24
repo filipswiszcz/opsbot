@@ -493,7 +493,7 @@ size_t requester::_read_headers_linux(char *response, size_t element_size, size_
     size_t size = (element_size * element_count);
 
     linux_response *data = static_cast<linux_response*>(context);
-    if (handles == nullptr || data->headers == nullptr || data->headers_size == 0U) {
+    if (data == nullptr || data->headers == nullptr || data->headers_size == 0U) {
         return size;
     }
 
@@ -524,7 +524,7 @@ size_t requester::_read_body_linux(char *response, size_t element_size, size_t e
         return 0U;
     }
 
-    std::memcpy((data->body + handles->body_offset), response, size);
+    std::memcpy((data->body + data->body_offset), response, size);
     data->body_offset += static_cast<u32>(size);
     data->body[data->body_offset] = '\0';
 
@@ -639,7 +639,7 @@ requester_status requester::_open_linux(const char *url, const char *headers, co
 
     handles.headers = this->_prepare_headers_linux(headers);
     if (handles.headers == nullptr) {
-        curl_easy_cleanup(handles.session);
+        curl_easy_cleanup(handles);
         return requester_status::HTTP_FAILED;
     }
 
@@ -684,95 +684,24 @@ requester_status requester::_open_linux(const char *url, const char *headers, co
 }
 
 requester_status requester::_get_linux(const char *url, const char *headers, char *response, u32 response_size) noexcept {
-    CURL *curl = curl_easy_init();
-    if (curl == nullptr) {
-        return requester_status::INIT_FAILED;
+    linux_handles handles{};
+    requester_status open_status = this->_open_linux(url, headers, 10000U, 30000U, nullptr, 0U, response, response_size, handles);
+    if (open_status != requester_status::SUCCESS) {
+        return open_status;
     }
 
-    char headers_copy[2048];
-    std::strncpy(headers_copy, headers, sizeof(headers_copy) - 1);
-    headers_copy[sizeof(headers_copy) - 1] = '\0';
-
-    curl_slist *headers_formatted = nullptr;
-    char *header_token = std::strtok(headers_copy, "\r\n");
-    while (header_token != nullptr) {
-        headers_formatted = curl_slist_append(headers_formatted, header_token);
-        header_token = std::strtok(nullptr, "\r\n");
-    }
-
-    if (headers_formatted == nullptr) {
-        curl_easy_cleanup(curl);
-        return requester_status::INIT_FAILED;
-    }
-
-    struct curl_write_context {
-        char *data;
-        u32 size;
-        u32 offset;
-    };
-
-    using write_fn_t = size_t(*) (char*, size_t, size_t, void*);
-    const write_fn_t write_fn = +[](char* ptr, size_t elem_size, size_t elem_count, void *data) noexcept -> size_t {
-        curl_write_context *context = static_cast<curl_write_context*>(data);
-        
-        size_t size = elem_size * elem_count;
-        if (context->offset + size < context->size) {
-            std::memcpy(context->data + context->offset, ptr, size);
-            context->offset += size;
-            context->data[context->offset] = '\0';
-            return size;
-        }
-
-        return 0;
-    };
-
-    curl_write_context context = {
-        response,
-        response_size,
-        0
-    };
-
-    CURLcode code = curl_easy_setopt(curl, CURLOPT_URL, url);
-    if (code == CURLE_OK) {
-        code = curl_easy_setopt(curl, CURLOPT_USERAGENT, "HOR/1.0");
-    }
-    if (code == CURLE_OK) {
-        code = curl_easy_setopt(curl, CURLOPT_HTTPHEADER, headers_formatted);
-    }
-    if (code == CURLE_OK) {
-        code = curl_easy_setopt(curl, CURLOPT_HTTPGET, 1);
-    }
-    if (code == CURLE_OK) {
-        code = curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, write_fn);
-    }
-    if (code == CURLE_OK) {
-        code = curl_easy_setopt(curl, CURLOPT_WRITEDATA, &context);
-    }
-    if (code == CURLE_OK) {
-        code = curl_easy_setopt(curl, CURLOPT_NOSIGNAL, 1);
-    }
-    if (code == CURLE_OK) {
-        code = curl_easy_setopt(curl, CURLOPT_TIMEOUT, 30);
-    }
-
-    if (code != CURLE_OK) {
-        curl_slist_free_all(headers_formatted);
-        curl_easy_cleanup(curl);
-        return requester_status::HTTP_FAILED; // need other error here
-    }
-
-    long status_code = 0;
-    code = curl_easy_perform(curl);
-    if (code == CURLE_OK) {
-        curl_easy_getinfo(curl, CURLINFO_RESPONSE_CODE, &status_code);
-    }
-
-    curl_slist_free_all(headers_formatted);
-    curl_easy_cleanup(curl);
-
-    if (code != CURLE_OK || status_code < 200 || status_code >= 300) {
+    if (curl_easy_setopt(static_cast<CURL*>(handles.session), CURLOPT_HTTPGET, 1L) != CURLE_OK) {
+        this->_close_linux(handles);
         return requester_status::HTTP_FAILED;
     }
+
+    requester_status transfer_status = this->_transfer_linux(handles);
+    if (transfer_status != requester_status::SUCCESS) {
+        this->_close_linux(handles);
+        return requester_status::HTTP_FAILED;
+    }
+
+    this->_close_linux(handles);
 
     return requester_status::SUCCESS;
 }
