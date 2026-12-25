@@ -10,6 +10,7 @@ goto eof
 
 :dev
 set "flags=/Zi /O2 /MDd /W4"
+goto compile
 
 :release
 set "flags=/O2 /MD /W4"
