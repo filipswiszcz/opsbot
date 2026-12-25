@@ -72,6 +72,7 @@ private:
 
     [[nodiscard]] requester_status _get_linux(const char *url, const char *headers, char *response, u32 response_size) noexcept;
     [[nodiscard]] requester_status _post_linux(const char *url, const char *headers, const char *data, const u32 data_size) noexcept;
+    [[nodiscard]] requester_status _post_linux(const char *url, const char *headers, const char *data, const u32 data_size, char *response_headers, u32 response_headers_size, char *response_body, u32 response_body_size) noexcept;
 #endif
 };
 

@@ -95,7 +95,7 @@ requester_status requester::post(const char *url, const char *headers, const cha
 #ifdef _WIN32
     return _post_win32(url, headers, data, data_size, response_headers, response_headers_size, response_body, response_body_size);
 #else
-    return _post_linux(url, headers, data, data_size);
+    return _post_linux(url, headers, data, data_size, response_headers, response_headers_size, response_body, response_body_size);
 #endif
 }
 
@@ -685,6 +685,7 @@ requester_status requester::_open_linux(const char *url, const char *headers, co
 
 requester_status requester::_get_linux(const char *url, const char *headers, char *response, u32 response_size) noexcept {
     linux_handles handles{};
+
     requester_status open_status = this->_open_linux(url, headers, 10000U, 30000U, nullptr, 0U, response, response_size, handles);
     if (open_status != requester_status::SUCCESS) {
         return open_status;
@@ -707,87 +708,37 @@ requester_status requester::_get_linux(const char *url, const char *headers, cha
 }
 
 requester_status requester::_post_linux(const char *url, const char *headers, const char *data, const u32 data_size) noexcept {
-    if (url == nullptr || headers == nullptr || data == nullptr || data_size == 0) {
+    return this->_post_linux(url, headers, data, data_size, nullptr, 0U, nullptr, 0U);
+}
+
+requester_status requester::_post(const char *url, const char *headers, const char *data, const u32 data_size, char *response_headers, u32 response_headers_size, char *response_body, u32 response_body_size) noexcept {
+    linux_handles handles{};
+
+    requester_status open_status = this->_open_linux(url, headers, 10000U, 30000U, response_headers, response_headers_size, response_body, response_body_size, handles);
+    if (open_status != requester_status::SUCCESS) {
+        return open_status;
+    }
+
+    CURLcode code = curl_easy_setopt(static_cast<CURL*>(handles.session), CURLOPT_POST, 1L);
+    if (code == CURLE_OK) {
+        code = curl_easy_setopt(static_cast<CURL*>(handles.session), CURLOPT_POSTFIELDS, data);
+    }
+    if (code == CURLE_OK) {
+        code = curl_easy_setopt(static_cast<CURL*>(handles.session), CURLOPT_POSTFIELDSIZE, static_cast<long>(data_size));
+    }
+
+    if (code != CURLE_OK) {
+        this->_close_linux(handles);
         return requester_status::HTTP_FAILED;
     }
 
-    if (std::strncmp(url, "https://", 8) != 0) {
+    requester_status transfer_status = this->_transfer_linux(handles);
+    if (transfer_status != requester_status::SUCCESS) {
+        this->_close_linux(handles);
         return requester_status::HTTP_FAILED;
     }
 
-    CURL *session = curl_easy_init();
-    if (session == nullptr) {
-        return requester_status::INIT_FAILED;
-    }
-
-    char headers_copy[256];
-    std::strncpy(headers_copy, headers, sizeof(headers_copy) - 1);
-    headers_copy[sizeof(headers_copy) - 1] = '\0';
-
-    curl_slist *headers_formatted = nullptr;
-    char *header_token = std::strtok(headers_copy, "\r\n");
-    while (header_token != nullptr) {
-        headers_formatted = curl_slist_append(headers_formatted, header_token);
-        header_token = std::strtok(nullptr, "\r\n");
-    }
-
-    if (headers_formatted == nullptr) {
-        curl_easy_cleanup(session);
-        return requester_status::INIT_FAILED;
-    }
-
-    using write_fn_t = size_t(*) (char*, size_t, size_t, void*);
-    const write_fn_t discard_body = +[](char*, size_t elem_size, size_t elem_count, void*) noexcept -> size_t {
-        return elem_size * elem_count;
-    };
-
-    CURLcode result = curl_easy_setopt(session, CURLOPT_URL, url);
-    if (result == CURLE_OK) {
-        result = curl_easy_setopt(session, CURLOPT_USERAGENT, "HOR/1.0");
-    }
-    if (result == CURLE_OK) {
-        result = curl_easy_setopt(session, CURLOPT_HTTPHEADER, headers_formatted);
-    }
-    if (result == CURLE_OK) {
-        result = curl_easy_setopt(session, CURLOPT_POST, 1);
-    }
-    if (result == CURLE_OK) {
-        result = curl_easy_setopt(session, CURLOPT_POSTFIELDS, data);
-    }
-    if (result == CURLE_OK) {
-        result = curl_easy_setopt(session, CURLOPT_POSTFIELDSIZE, static_cast<long>(data_size));
-    }
-    if (result == CURLE_OK) {
-        result = curl_easy_setopt(session, CURLOPT_PROTOCOLS_STR, "https");
-    }
-    if (result == CURLE_OK) {
-        result = curl_easy_setopt(session, CURLOPT_WRITEFUNCTION, discard_body);
-    }
-    if (result == CURLE_OK) {
-        result = curl_easy_setopt(session, CURLOPT_NOSIGNAL, 1);
-    }
-    if (result == CURLE_OK) {
-        result = curl_easy_setopt(session, CURLOPT_TIMEOUT, 30);
-    }
-
-    if (result != CURLE_OK) {
-        curl_slist_free_all(headers_formatted);
-        curl_easy_cleanup(session);
-        return requester_status::INIT_FAILED;
-    }
-
-    result = curl_easy_perform(session);
-    long status_code = 0;
-    if (result == CURLE_OK) {
-        result = curl_easy_getinfo(session, CURLINFO_RESPONSE_CODE, &status_code);
-    }
-
-    curl_slist_free_all(headers_formatted);
-    curl_easy_cleanup(session);
-
-    if (result != CURLE_OK || status_code < 200 || status_code >= 300) {
-        return requester_status::HTTP_FAILED;
-    }
+    this->_close_linux(handles);
 
     return requester_status::SUCCESS;
 }
