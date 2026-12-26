@@ -119,7 +119,7 @@ requester_status requester::put(const char *url, const char *headers, const char
 #ifdef _WIN32
     return _put_win32(url, headers, data, data_size, response, response_size);
 #else
-    return requester_status::SUCCESS;
+    return _put_linux(url, headers, data, data_size, response, response_size);
 #endif
 }
 
@@ -143,7 +143,7 @@ requester_status requester::put(const char *url, const char *headers, std::FILE 
 #ifdef _WIN32
     return _put_win32(url, headers, file, file_size, response, response_size);
 #else
-    return requester_status::SUCCESS;
+    return _put_linux(url, headers, file, file_size, response, response_size);
 #endif
 }
 
@@ -711,7 +711,7 @@ requester_status requester::_post_linux(const char *url, const char *headers, co
     return this->_post_linux(url, headers, data, data_size, nullptr, 0U, nullptr, 0U);
 }
 
-requester_status requester::_post(const char *url, const char *headers, const char *data, const u32 data_size, char *response_headers, u32 response_headers_size, char *response_body, u32 response_body_size) noexcept {
+requester_status requester::_post_linux(const char *url, const char *headers, const char *data, const u32 data_size, char *response_headers, u32 response_headers_size, char *response_body, u32 response_body_size) noexcept {
     linux_handles handles{};
 
     requester_status open_status = this->_open_linux(url, headers, 10000U, 30000U, response_headers, response_headers_size, response_body, response_body_size, handles);
@@ -743,7 +743,7 @@ requester_status requester::_post(const char *url, const char *headers, const ch
     return requester_status::SUCCESS;
 }
 
-requester_status requester::_put_linux(const char *url, const char *headers, const char *data, const u32 data_size, char *response = nullptr, u32 response_size = 0U) noexcept {
+requester_status requester::_put_linux(const char *url, const char *headers, const char *data, const u32 data_size, char *response, u32 response_size) noexcept {
     linux_handles handles{};
 
     requester_status open_status = this->_open_linux(url, headers, 10000U, 60000U, nullptr, 0U, response, response_size, handles);
@@ -775,7 +775,42 @@ requester_status requester::_put_linux(const char *url, const char *headers, con
     return requester_status::SUCCESS;
 }
 
-requester_status requester::_put_linux(const char *url, const char *headers, std::FILE *file, const u32 file_size, char *response = nullptr, u32 response_size = 0U) noexcept {
+requester_status requester::_put_linux(const char *url, const char *headers, std::FILE *file, const u32 file_size, char *response, u32 response_size) noexcept {
+    linux_handles handles{};
+
+    requester_status open_status = this->_open_linux(url, headers, 10000U, 120000U, nullptr, 0U, response, response_size, handles);
+    if (open_status != requester_status::SUCCESS) {
+        return open_status;
+    }
+
+    std::clearerr(file);
+
+    CURLcode code = curl_easy_setopt(static_cast<CURL*>(handles.session), CURLOPT_UPLOAD, 1L);
+    if (code == CURLE_OK) {
+        code = curl_easy_setopt(static_cast<CURL*>(handles.session), CURLOPT_READDATA, file);
+    }
+    if (code == CURLE_OK) {
+        code = curl_easy_setopt(static_cast<CURL*>(handles.session), CURLOPT_INFILESIZE_LARGE, static_cast<curl_off_t>(file_size));
+    }
+
+    if (code != CURLE_OK) {
+        this->_close_linux(handles);
+        return requester_status::HTTP_FAILED;
+    }
+
+    requester_status transfer_status = this->_transfer_linux(handles);
+    const i32 file_err = std::ferror(file);
+
+    this->_close_linux(handles);
+
+    if (file_err != 0) {
+        return requester_status::IO_FAILED;
+    }
+
+    if (transfer_status != requester_status::SUCCESS) {
+        return requester_status::HTTP_FAILED;
+    }
+
     return requester_status::SUCCESS;
 }
 
