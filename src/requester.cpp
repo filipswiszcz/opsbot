@@ -743,4 +743,40 @@ requester_status requester::_post(const char *url, const char *headers, const ch
     return requester_status::SUCCESS;
 }
 
+requester_status requester::_put_linux(const char *url, const char *headers, const char *data, const u32 data_size, char *response = nullptr, u32 response_size = 0U) noexcept {
+    linux_handles handles{};
+
+    requester_status open_status = this->_open_linux(url, headers, 10000U, 60000U, nullptr, 0U, response, response_size, handles);
+    if (open_status != requester_status::SUCCESS) {
+        return open_status;
+    }
+
+    CURLcode code = curl_easy_setopt(static_cast<CURL*>(handles.session), CURLOPT_CUSTOMREQUEST, "PUT");
+    if (code == CURLE_OK) {
+        code = curl_easy_setopt(static_cast<CURL*>(handles.session), CURLOPT_POSTFIELDS, data);
+    }
+    if (code == CURLE_OK) {
+        code = curl_easy_setopt(static_cast<CURL*>(handles.session), CURLOPT_POSTFIELDSIZE, static_cast<long>(data_size));
+    }
+
+    if (code != CURLE_OK) {
+        this->_close_linux(handles);
+        return requester_status::HTTP_FAILED;
+    }
+
+    requester_status transfer_status = this->_transfer_linux(handles);
+    if (transfer_status != requester_status::SUCCESS) {
+        this->_close_linux(handles);
+        return requester_status::HTTP_FAILED;
+    }
+
+    this->_close_linux(handles);
+
+    return requester_status::SUCCESS;
+}
+
+requester_status requester::_put_linux(const char *url, const char *headers, std::FILE *file, const u32 file_size, char *response = nullptr, u32 response_size = 0U) noexcept {
+    return requester_status::SUCCESS;
+}
+
 #endif
