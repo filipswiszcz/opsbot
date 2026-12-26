@@ -123,7 +123,7 @@ requester_status requester::put(const char *url, const char *headers, const char
 #endif
 }
 
-requester_status requester::put(const char *url, const char *headers, std::FILE *file, const u32 file_size, char *response, u32 response_size) noexcept {
+requester_status requester::put(const char *url, const char *headers, std::FILE *file, const u64 file_size, char *response, u32 response_size) noexcept {
     if (this->is_initialized.load(std::memory_order_acquire) == 0U) {
         return requester_status::INIT_FAILED;
     }
@@ -407,7 +407,7 @@ requester_status requester::_put_win32(const char *url, const char *headers, con
     return requester_status::SUCCESS;
 }
 
-requester_status requester::_put_win32(const char *url, const char *headers, std::FILE *file, const u32 file_size, char *response, u32 response_size) noexcept {
+requester_status requester::_put_win32(const char *url, const char *headers, std::FILE *file, const u64 file_size, char *response, u32 response_size) noexcept {
     wchar_t headers_utf16[2048]{};
     if (MultiByteToWideChar(CP_UTF8, 0, headers, -1, headers_utf16, static_cast<i32>(sizeof(headers_utf16) / sizeof(headers_utf16[0]))) == 0) {
         return requester_status::HTTP_FAILED;
@@ -775,10 +775,10 @@ requester_status requester::_put_linux(const char *url, const char *headers, con
     return requester_status::SUCCESS;
 }
 
-requester_status requester::_put_linux(const char *url, const char *headers, std::FILE *file, const u32 file_size, char *response, u32 response_size) noexcept {
+requester_status requester::_put_linux(const char *url, const char *headers, std::FILE *file, const u64 file_size, char *response, u32 response_size) noexcept {
     linux_handles handles{};
 
-    requester_status open_status = this->_open_linux(url, headers, 10000U, 120000U, nullptr, 0U, response, response_size, handles);
+    requester_status open_status = this->_open_linux(url, headers, 10000U, 0U, nullptr, 0U, response, response_size, handles);
     if (open_status != requester_status::SUCCESS) {
         return open_status;
     }
@@ -791,6 +791,12 @@ requester_status requester::_put_linux(const char *url, const char *headers, std
     }
     if (code == CURLE_OK) {
         code = curl_easy_setopt(static_cast<CURL*>(handles.session), CURLOPT_INFILESIZE_LARGE, static_cast<curl_off_t>(file_size));
+    }
+    if (code == CURLE_OK) {
+        code = curl_easy_setopt(session, CURLOPT_LOW_SPEED_LIMIT, 1024L);
+    }
+    if (code == CURLE_OK) {
+        code = curl_easy_setopt(session, CURLOPT_LOW_SPEED_TIME, 60L);
     }
 
     if (code != CURLE_OK) {
