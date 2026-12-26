@@ -12,7 +12,7 @@ COMPILATION
 CONFIGURATION
 -------------
 
-The program requires these environment variables for full functionality:
+Set these environment variables for full functionality:
 
 TOKEN  - Discord bot token
 GUILD  - Discord guild id
@@ -20,4 +20,5 @@ PASS   - Perforce (P4) password
 
 CONTACT
 -------
-Maybe someday
+
+Send me an sms
