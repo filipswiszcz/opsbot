@@ -639,7 +639,7 @@ requester_status requester::_open_linux(const char *url, const char *headers, co
 
     handles.headers = this->_prepare_headers_linux(headers);
     if (handles.headers == nullptr) {
-        curl_easy_cleanup(session);
+        this->_close_linux(handles);
         return requester_status::HTTP_FAILED;
     }
 
@@ -793,10 +793,10 @@ requester_status requester::_put_linux(const char *url, const char *headers, std
         code = curl_easy_setopt(static_cast<CURL*>(handles.session), CURLOPT_INFILESIZE_LARGE, static_cast<curl_off_t>(file_size));
     }
     if (code == CURLE_OK) {
-        code = curl_easy_setopt(session, CURLOPT_LOW_SPEED_LIMIT, 1024L);
+        code = curl_easy_setopt(static_cast<CURL*>(handles.session), CURLOPT_LOW_SPEED_LIMIT, 1024L);
     }
     if (code == CURLE_OK) {
-        code = curl_easy_setopt(session, CURLOPT_LOW_SPEED_TIME, 60L);
+        code = curl_easy_setopt(static_cast<CURL*>(handles.session), CURLOPT_LOW_SPEED_TIME, 60L);
     }
 
     if (code != CURLE_OK) {
